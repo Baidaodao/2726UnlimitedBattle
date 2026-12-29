@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#070612">
+  <title>纪堂 2726 · 无限制格斗</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ffd36e'/%3E%3Cstop offset='1' stop-color='%23ff6b6b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0920'/%3E%3Cpath d='M32 8 51 20v24L32 56 13 44V20z' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='m32 19 4 9 9 4-9 4-4 9-4-9-9-4 9-4z' fill='url(%23g)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles/base.css?v=1.3.1">
+  <link rel="stylesheet" href="styles/screens.css?v=1.3.1">
+  <link rel="stylesheet" href="styles/battle.css?v=1.3.1">
+</head>
+<body>
+  <!-- ============ SVG ICON SPRITE ============ -->
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-gem" viewBox="0 0 24 24"><path d="M12 2.6 20 8l-8 13.4L4 8z" fill="currentColor"/><path d="M4 8h16M8.7 8 12 21.4 15.3 8M12 2.6 8.7 8l3.3 13.4L15.3 8z" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1"/></symbol>
+      <symbol id="i-crystal" viewBox="0 0 24 24"><path d="M12 2.2 19.2 7v9.2L12 21.8 4.8 16.2V7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 2.2 8.2 7v9.2L12 21.8l3.8-5.6V7z" fill="currentColor" opacity=".85"/><path d="M4.8 7h14.4M4.8 16.2h14.4" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".65"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 1.8c.7 6.7 3.7 9.7 10.2 10.2-6.5.5-9.5 3.5-10.2 10.2-.7-6.7-3.7-9.7-10.2-10.2C8.3 11.5 11.3 8.5 12 1.8Z" fill="currentColor"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.6 20 5.6v6.2c0 4.6-3.2 8-8 9.6-4.8-1.6-8-5-8-9.6V5.6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m8.4 11.8 2.4 2.5 4.8-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14.2v3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-sword" viewBox="0 0 24 24"><path d="M20.4 3.6 9.2 14.8M20.4 3.6l-5.1.7-1.9 1.9 3.4 3.4 1.9-1.9zM4 20l4.6-4.6M6.8 15.2l2 2M4.4 17.6l2 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.4 2.4 4.8 13.6h5.7l-1 8 8.7-11.4h-5.7z" fill="currentColor"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M2.6 20c.4-3.6 2.7-5.6 6.4-5.6s6 2 6.4 5.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M16.2 5.2a3.2 3.2 0 0 1 0 6.1M18.2 14.9c2 .7 3.1 2.4 3.4 5.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.4" y="3.4" width="17.2" height="17.2" rx="4" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="8.2" cy="8.2" r="1.4" fill="currentColor"/><circle cx="15.8" cy="8.2" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="8.2" cy="15.8" r="1.4" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.4" fill="currentColor"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.2h3.4L12.6 5v14l-5.2-4.2H4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M16 8.4a5 5 0 0 1 0 7.2M18.6 5.8a8.8 8.8 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.2h3.4L12.6 5v14l-5.2-4.2H4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m16.4 9.2 5 5.6M21.4 9.2l-5 5.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.6 10.2A8 8 0 1 1 6.4 17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M4 4.8v5.8h5.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.6 12.6 4.9 5L19.6 6.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M5.4 5.4 18.6 18.6M18.6 5.4 5.4 18.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+      <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M15 4.8 7.8 12l7.2 7.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 4.8 16.2 12 9 19.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-cards" viewBox="0 0 24 24"><rect x="7.4" y="3.4" width="12.2" height="16" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9" transform="rotate(7 13.5 11.4)"/><rect x="4" y="4.6" width="12.2" height="16" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m10.1 9 1.1 2.2 2.4.3-1.7 1.7.4 2.4-2.2-1.1-2.1 1.1.4-2.4-1.8-1.7 2.4-.3z" fill="currentColor"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.6" y="3.6" width="7.2" height="7.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13.2" y="3.6" width="7.2" height="7.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="3.6" y="13.2" width="7.2" height="7.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13.2" y="13.2" width="7.2" height="7.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+      <symbol id="i-arena" viewBox="0 0 24 24"><path d="M5 3.8 9.6 8.4 7 11 3.6 7.6zM19 3.8 14.4 8.4 17 11l3.4-3.4zM8.2 8.8l7 7M15.8 8.8l-7 7M6.6 14.2l3.2 3.2M17.4 14.2l-3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-robot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="3.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7V3.8M9.2 3.8h5.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="8.8" cy="12.6" r="1.5" fill="currentColor"/><circle cx="15.2" cy="12.6" r="1.5" fill="currentColor"/><path d="M9 16.2h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.6 19.4 12 7 19.4z" fill="currentColor"/></symbol>
+      <symbol id="i-sound-wave" viewBox="0 0 24 24"><path d="M3 12h2.2l2-5.2 3 10.4 2.6-7.2 1.8 2H21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- ============ TOP BAR ============ -->
+  <header class="topbar" id="topbar">
+    <button class="brand" data-go="home" aria-label="返回大厅">
+      <span class="brand-mark"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 42 15v18L24 44 6 33V15z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m24 13 4 8 8 3.8-8 3.8-4 8.2-4-8.2-8-3.8 8-3.8z" fill="currentColor"/></svg></span>
+      <span class="brand-text"><strong>纪堂 <em>2726</em></strong><small>无限制格斗 · UNLIMITED ARENA</small></span>
+    </button>
+    <nav class="main-nav" id="mainNav" aria-label="主导航">
+      <button class="nav-btn active" data-go="home"><span>大厅</span></button>
+      <button class="nav-btn" data-go="gacha"><span>抽卡</span></button>
+      <button class="nav-btn" data-go="roster"><span>角色</span></button>
+      <button class="nav-btn" data-go="formation"><span>编队</span></button>
+      <button class="nav-btn" data-go="raid"><span>讨伐</span></button>
+      <button class="nav-btn nav-cta" data-go="prep"><span>出击</span></button>
+    </nav>
+    <div class="topbar-right">
+      <button class="currency-chip" id="currencyChip" data-go="gacha" title="星钻：用于星临抽卡">
+        <span class="cur-icon"><svg><use href="#i-gem"></use></svg></span>
+        <span class="cur-num" id="crystalNum">5000</span>
+        <span class="cur-label">星钻</span>
+        <span class="cur-plus">+</span>
+      </button>
+      <button class="icon-btn" id="btnSound" title="音效开关" aria-label="音效开关"><svg><use href="#i-volume"></use></svg></button>
+      <button class="icon-btn" id="btnReset" title="重置存档" aria-label="重置存档"><svg><use href="#i-reset"></use></svg></button>
+    </div>
+  </header>
+
+  <!-- ============ MAIN APP ============ -->
+  <main id="app">
+
+    <!-- ===== HOME ===== -->
+    <section class="screen active" id="screen-home" data-screen="home">
+      <div class="home-ambient"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><div class="star-dust"></div></div>
+      <div class="home-inner">
+        <div class="home-hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="pulse-dot"></span> 6V6 横版卡牌对战 · 随机 AI 对手</div>
+            <h1 class="hero-title">
+              <span class="title-cn">纪堂 <em>2726</em></span>
+              <span class="title-sub">无限制格斗</span>
+            </h1>
+            <p class="hero-desc">集结 15 位风格迥异的斗士，携三幻兽助战踏上横版星界战场。每场战斗投币定先手、右键定出手顺位；每回合 8 颗源石、每个技能消耗 2 颗——由你亲自指定谁来完成致命一击。</p>
+            <div class="hero-actions">
+              <button class="btn btn-primary btn-lg" data-go="prep">
+                <svg><use href="#i-arena"></use></svg> 开始对决 <svg class="btn-arrow"><use href="#i-arrow"></use></svg>
+              </button>
+              <button class="btn btn-secondary btn-lg" data-go="gacha">
+                <svg><use href="#i-cards"></use></svg> 星临抽卡
+              </button>
+            </div>
+            <div class="hero-chips">
+              <span class="hchip"><b>6V6</b> 横版战场</span>
+              <span class="hchip"><b>8</b> 源石 / 回合</span>
+              <span class="hchip"><b>2</b> 源石 / 技能</span>
+              <span class="hchip hchip-ur"><b>UR 0.1%</b> 神临降世</span>
+            </div>
+          </div>
+
+          <div class="hero-visual" id="heroVisual">
+            <div class="hv-orbit orbit-a"></div>
+            <div class="hv-orbit orbit-b"></div>
+            <div class="hv-glow" id="hvGlow"></div>
+            <button class="hv-card hv-prev" id="hvPrev" aria-label="上一位角色"><span class="hv-side-art" id="hvPrevArt"></span><span class="hv-side-name" id="hvPrevName"></span></button>
+            <div class="hv-card hv-main" id="hvMain" role="button" tabindex="0" aria-label="切换展示角色">
+              <div class="hv-pattern"></div>
+              <span class="hv-art" id="hvMainArt"></span>
+              <div class="hv-shade"></div>
+              <div class="hv-top">
+                <span class="rarity-tag" id="hvRarity">UR</span>
+                <span class="hv-num" id="hvNum">NO.01</span>
+              </div>
+              <div class="hv-info">
+                <h3 id="hvName">贝利亚</h3>
+                <p id="hvTitle">神临降世</p>
+                <div class="hv-stats"><span>HP <b id="hvHp">2000</b></span><span>ATK <b id="hvAtk">500</b></span><span>先手 <b id="hvSpd">108</b></span></div>
+              </div>
+              <div class="hv-skill">
+                <span class="hv-skill-label">特殊技能 · 2 源石</span>
+                <b id="hvSkillName">神临</b>
+                <em id="hvSkillDesc">对敌方全体造成 300 点伤害</em>
+              </div>
+            </div>
+            <button class="hv-card hv-next" id="hvNext" aria-label="下一位角色"><span class="hv-side-art" id="hvNextArt"></span><span class="hv-side-name" id="hvNextName"></span></button>
+            <div class="hv-bottom">
+              <div class="hv-dots" id="hvDots"></div>
+              <div class="hv-caption"><span id="hvIndex">01</span> / <span id="hvTotal">07</span> · 星耀档案</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-stats" id="homeStats"></div>
+
+        <div class="home-raid-banner" data-go="raid" role="button" tabindex="0">
+          <div class="hrb-arts">
+            <span class="hrb-art hrb-emblem" style="--bc1:#ffd166;--bc2:#dfe8f4"><b>祖</b></span>
+            <span class="hrb-art hrb-emblem" style="--bc1:#ff5d6c;--bc2:#ffb35c"><b>终</b></span>
+            <span class="hrb-art hrb-emblem" style="--bc1:#58f0c2;--bc2:#c8fff0"><b>星</b></span>
+          </div>
+          <div class="hrb-text">
+            <span class="mode-kicker">RAID · 三幻兽讨伐战</span>
+            <h3>巨兽讨伐战 <em id="homeRaidProgress">已讨伐 0 / 3</em></h3>
+            <p>1 名玩家 + 5 名 AI 队友各自携带 6 人队伍，共 36 名角色共同讨伐巴利安 / 卡奥斯 / 尼布拉。首次击败解锁对应助战幻兽并奖励 10 抽。</p>
+          </div>
+          <span class="hrb-go">前往讨伐 <svg><use href="#i-arrow"></use></svg></span>
+        </div>
+
+        <div class="home-modes">
+          <article class="mode-card mode-gacha" data-go="gacha" tabindex="0" role="button">
+            <div class="mode-ico"><svg><use href="#i-cards"></use></svg></div>
+            <div class="mode-txt"><span class="mode-kicker">GACHA · 星临召唤</span><h3>抽卡招募</h3><p>UR 0.1% / SSR 1% / SR 10% / R 88.9%，十连必得 SR 及以上。</p></div>
+            <span class="mode-go"><svg><use href="#i-arrow"></use></svg></span>
+          </article>
+          <article class="mode-card mode-team" data-go="formation" tabindex="0" role="button">
+            <div class="mode-ico"><svg><use href="#i-grid"></use></svg></div>
+            <div class="mode-txt"><span class="mode-kicker">FORMATION · 六人编队</span><h3>排兵布阵</h3><p>前中后三排自由布置，用坦克卡住前排，让核心输出安心站桩。</p></div>
+            <span class="mode-go"><svg><use href="#i-arrow"></use></svg></span>
+          </article>
+          <article class="mode-card mode-battle" data-go="prep" tabindex="0" role="button">
+            <div class="mode-ico"><svg><use href="#i-arena"></use></svg></div>
+            <div class="mode-txt"><span class="mode-kicker">BATTLE · 随机 AI 对手</span><h3>无限制对决</h3><p>每回合 8 源石，手动指定技能释放者，在横版战场上观看全动画对决。</p></div>
+            <span class="mode-go"><svg><use href="#i-arrow"></use></svg></span>
+          </article>
+        </div>
+
+        <div class="home-roster">
+          <div class="home-roster-head"><span class="line"></span><h3>全角色图鉴</h3><span class="home-roster-count" id="homeRosterCount">6 / 15 已获得</span><span class="line"></span></div>
+          <div class="home-roster-strip" id="homeRosterStrip"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== GACHA ===== -->
+    <section class="screen" id="screen-gacha" data-screen="gacha">
+      <div class="screen-inner">
+        <div class="screen-head">
+          <div><div class="eyebrow"><span class="pulse-dot"></span> STARLIGHT SUMMON</div><h2 class="screen-title">星临抽卡</h2><p class="screen-sub">向星界许愿，召唤横版战场上的下一位王牌。</p></div>
+          <div class="balance-box"><span>我的星钻 <em>1 抽 = 100</em></span><b><svg><use href="#i-gem"></use></svg><span id="gachaBalance">5000</span></b><small id="gachaPullHint">可抽 50 次</small></div>
+        </div>
+
+        <div class="gacha-banner">
+          <div class="gb-aura"></div>
+          <div class="gb-ring r1"></div><div class="gb-ring r2"></div><div class="gb-ring r3"></div>
+          <div class="gb-copy">
+            <span class="gb-badge"><svg><use href="#i-spark"></use></svg> 星临限定 · UR 概率 0.1%</span>
+            <h2>神临降世</h2>
+            <p class="gb-lead">当黑西装下的赤瞳亮起，整片战场都将接受神谕的裁决。UR 贝利亚携全体 300 点伤害的「神临」降临星界。</p>
+            <ul class="gb-points">
+              <li><span class="dot gold"></span> 单抽 <b>100</b> 星钻 · 十连 <b>1000</b> 星钻</li>
+              <li><span class="dot rose"></span> 十连第 10 抽必得 <b>SR 及以上</b> 角色</li>
+              <li><span class="dot gold"></span> <b>80 抽必出 SSR</b> · <b>150 抽必出 UR</b>；提前出对应品质即清空保底</li>
+              <li><span class="dot cyan"></span> 重复卡用于<b>角色强化</b>（最高 5 级解锁彩色边框），满级后自动分解为星钻</li>
+            </ul>
+            <div class="gb-actions">
+              <button class="btn btn-primary btn-lg" id="btnPull10"><svg><use href="#i-cards"></use></svg> 十连召唤 <span class="cost"><svg><use href="#i-gem"></use></svg>1000</span></button>
+              <button class="btn btn-secondary btn-lg" id="btnPull1">单次召唤 <span class="cost"><svg><use href="#i-gem"></use></svg>100</span></button>
+            </div>
+            <div class="gb-hint" id="gachaHint">初始 50 抽 · 普通 AI / 段位 AI 胜利再得 5 抽 · 80 抽 SSR 保底、150 抽 UR 保底。</div>
+          </div>
+          <div class="gb-art">
+            <div class="gb-art-glow"></div>
+            <div class="gb-art-frame"><img src="assets/characters/beiliya.jpg" alt="UR 贝利亚"></div>
+            <div class="gb-art-tag"><span class="rarity-tag rarity-UR">UR</span><div><b>贝利亚</b><small>神临降世 · 全体 300 伤害</small></div></div>
+            <div class="gb-art-stats"><span>HP 2000</span><span>ATK 500</span><span>先手 108</span></div>
+          </div>
+        </div>
+
+        <div class="gacha-tools">
+          <div class="pity-panel panel" id="pityPanel"></div>
+          <div class="redeem-panel panel" id="redeemPanel">
+            <div class="redeem-head">
+              <span class="redeem-ico"><svg><use href="#i-gem"></use></svg></span>
+              <div><h3>兑换码</h3><small>输入礼包码领取奖励，每个存档每个码限兑一次</small></div>
+            </div>
+            <div class="redeem-form">
+              <input id="redeemInput" type="text" placeholder="输入兑换码" maxlength="24" autocomplete="off" spellcheck="false" aria-label="兑换码">
+              <button class="btn btn-primary" id="btnRedeem" type="button">兑换</button>
+            </div>
+            <div class="redeem-tip">礼包码 <code>jt2726</code> 可兑换 <b>200 抽</b>（20000 星钻），每个存档限兑一次</div>
+            <div class="redeem-msg" id="redeemMsg">输入兑换码后点击「兑换」或按回车。</div>
+          </div>
+        </div>
+
+        <div class="rates-panel">
+          <div class="rates-head">
+            <div><h3>概率公示</h3><p>单抽基础概率；十连 SR 保底、80 抽 SSR 保底与 150 抽 UR 保底见下方说明。</p></div>
+            <span class="rates-note">同级角色均分该稀有度概率 · 单角色概率保留三位小数</span>
+          </div>
+          <div class="rates-tiers">
+            <div class="rate-tier tier-UR"><span class="rt-label">UR</span><b>0.1%</b><small>贝利亚 ×1 · 单角色 0.100%</small></div>
+            <div class="rate-tier tier-SSR"><span class="rt-label">SSR</span><b>1.0%</b><small>老白 / 戏子 / 酋长 ×3 · 单角色 0.333%</small></div>
+            <div class="rate-tier tier-SR"><span class="rt-label">SR</span><b>10.0%</b><small>南风 / 450 / TY / 小鬼 / 白小可 / 莫得名称 / 摸鱼睡觉 ×7 · 单角色 1.429%</small></div>
+            <div class="rate-tier tier-R"><span class="rt-label">R</span><b>88.9%</b><small>猪肝 / 徐少 / 鸽子 / 苍老 ×4 · 单角色 22.225%</small></div>
+          </div>
+          <div class="rates-chars" id="ratesChars"></div>
+          <div class="rates-fineprint">
+            <p><b>十连保底：</b>前 9 抽按基础概率结算；若前 9 抽未出现 SR 及以上，则第 10 抽在 SR 及以上中结算（UR 0.1% / SSR 1.0% / SR 98.9%）。该保底独立于 80/150 抽保底。</p>
+            <p><b>SSR 保底：</b>累计 80 抽未出现 SSR 及以上时，第 80 抽必出 SSR。提前抽到 SSR 会清空 SSR 保底计数；抽到 UR 会同时清空 SSR 与 UR 保底计数。</p>
+            <p><b>UR 保底：</b>累计 150 抽未出现 UR 时，第 150 抽必出 UR。提前抽到 UR 会清空 UR 保底计数。两种保底计数跨十连累计、永久保留；单抽与十连的每一抽都会计入。</p>
+            <p><b>角色强化：</b>重复卡不再直接分解，而是自动用于强化同名角色：R 每 5 张 +10%、SR 每 3 张 +20%、SSR 每 2 张 +30%、UR 每 1 张 +50% 生命/攻击（加算，每级一次，最多 5 级）。强化 5 次后解锁彩色边框；满级后多余的重复卡按 R 20 / SR 60 / SSR 300 / UR 1500 星钻自动分解。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== ROSTER ===== -->
+    <section class="screen" id="screen-roster" data-screen="roster">
+      <div class="screen-inner">
+        <div class="screen-head">
+          <div><div class="eyebrow"><span class="pulse-dot"></span> CHARACTER ARCHIVE</div><h2 class="screen-title">角色图鉴</h2><p class="screen-sub">15 位斗士，四种稀有度。点击卡牌查看属性、技能、强化进度与单抽概率。</p></div>
+          <div class="roster-progress" id="rosterProgress"></div>
+        </div>
+        <div class="roster-toolbar">
+          <div class="filter-tabs" id="rosterFilters">
+            <button class="filter-btn active" data-filter="all">全部</button>
+            <button class="filter-btn" data-filter="UR">UR</button>
+            <button class="filter-btn" data-filter="SSR">SSR</button>
+            <button class="filter-btn" data-filter="SR">SR</button>
+            <button class="filter-btn" data-filter="R">R</button>
+          </div>
+          <span class="roster-count" id="rosterCount"></span>
+        </div>
+        <div class="roster-grid" id="rosterGrid"></div>
+      </div>
+    </section>
+
+    <!-- ===== FORMATION ===== -->
+    <section class="screen" id="screen-formation" data-screen="formation">
+      <div class="screen-inner">
+        <div class="screen-head">
+          <div><div class="eyebrow"><span class="pulse-dot"></span> TEAM FORMATION</div><h2 class="screen-title">编队</h2><p class="screen-sub">最多上阵 6 名角色。先点左侧角色，再点阵位放置；点击已上阵角色可调整位置。</p></div>
+          <div class="formation-tip"><svg><use href="#i-shield"></use></svg><span>敌方普通攻击会优先选择<b>最靠前排</b>的存活角色，把高血量斗士放在前排更稳妥。</span></div>
+        </div>
+        <div class="formation-layout">
+          <aside class="panel formation-pool">
+            <div class="panel-head">
+              <div><h3>我的角色</h3><p id="poolCount">已拥有 6 / 15</p></div>
+              <span class="pool-selected" id="poolSelected">未选择角色</span>
+            </div>
+            <div class="filter-tabs small" id="formationFilters">
+              <button class="filter-btn active" data-filter="all">全部</button>
+              <button class="filter-btn" data-filter="UR">UR</button>
+              <button class="filter-btn" data-filter="SSR">SSR</button>
+              <button class="filter-btn" data-filter="SR">SR</button>
+              <button class="filter-btn" data-filter="R">R</button>
+            </div>
+            <div class="pool-list" id="formationPool"></div>
+          </aside>
+          <div class="panel formation-board-panel">
+            <div class="board-head">
+              <div><h3>出战阵型</h3><p>前排（靠近战场中央） · 中排 · 后排</p></div>
+              <div class="board-actions">
+                <button class="btn btn-mini btn-secondary" id="btnAutoTeam"><svg><use href="#i-spark"></use></svg> 一键上阵</button>
+                <button class="btn btn-mini btn-ghost" id="btnClearTeam">清空</button>
+              </div>
+            </div>
+            <div class="formation-board" id="formationBoard"></div>
+            <div class="formation-summary" id="formationSummary"></div>
+            <div class="formation-actions">
+              <button class="btn btn-secondary" data-go="roster"><svg><use href="#i-users"></use></svg> 查看图鉴</button>
+              <button class="btn btn-primary" data-go="prep"><svg><use href="#i-arena"></use></svg> 保存编队 · 前往出击</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PREP / BATTLE LOBBY ===== -->
+    <section class="screen" id="screen-prep" data-screen="prep">
+      <div class="screen-inner">
+        <div class="screen-head">
+          <div><div class="eyebrow"><span class="pulse-dot"></span> BATTLE LOBBY</div><h2 class="screen-title">出击准备</h2><p class="screen-sub">挑战随机配队的普通 AI 赢取抽卡次数，或向不使用 R 卡的段位 AI 发起晋级挑战。</p></div>
+        </div>
+        <div class="prep-mode-row">
+          <div class="mode-tabs" id="battleModeTabs">
+            <button class="mode-tab active" data-mode="normal">
+              <span class="mt-ico"><svg><use href="#i-users"></use></svg></span>
+              <span class="mt-text"><b>普通 AI 对决</b><small>随机配队，可含 R 卡 · 胜利 +5 抽</small></span>
+              <span class="mt-check"><svg><use href="#i-check"></use></svg></span>
+            </button>
+            <button class="mode-tab" data-mode="ranked">
+              <span class="mt-ico"><svg><use href="#i-spark"></use></svg></span>
+              <span class="mt-text"><b>段位 AI 挑战</b><small>对手仅用 SR / SSR / UR · 胜利 +5 抽并累计胜场</small></span>
+              <span class="mt-check"><svg><use href="#i-check"></use></svg></span>
+            </button>
+          </div>
+          <div class="reward-box" id="prepRewardBox">
+            <span>普通 AI 胜利奖励</span><b><svg><use href="#i-gem"></use></svg> +5 抽</b><small>500 星钻 · 失败无奖励</small>
+          </div>
+        </div>
+        <div class="rank-strip panel" id="rankStrip"></div>
+        <div class="assist-strip panel" id="assistStrip"></div>
+        <div class="prep-layout">
+          <div class="panel my-panel">
+            <div class="prep-panel-head">
+              <div><span class="eyebrow">MY SQUAD</span><h3>我的出战阵容</h3></div>
+              <button class="btn btn-mini btn-secondary" id="btnPrepEdit"><svg><use href="#i-grid"></use></svg> 调整编队</button>
+            </div>
+            <div class="prep-lineup my-lineup" id="myLineup"></div>
+            <div class="my-stats" id="myStats"></div>
+            <div class="prep-warning hidden" id="prepWarning"></div>
+            <button class="btn btn-primary btn-xl" id="btnBattleStart"><svg><use href="#i-arena"></use></svg> 开始 6V6 对决 <svg class="btn-arrow"><use href="#i-arrow"></use></svg></button>
+          </div>
+          <div class="panel ai-panel">
+            <div class="ai-head">
+              <div class="ai-avatar"><svg><use href="#i-robot"></use></svg></div>
+              <div class="ai-id"><span class="eyebrow">RANDOM AI OPPONENT</span><h3 id="aiName">AI · 星海棋手</h3><p id="aiTitle">随机配队 · 即时生成</p></div>
+              <div class="ai-threat" id="aiThreat"><span>威胁</span><b>A</b></div>
+            </div>
+            <div class="prep-lineup ai-lineup" id="aiLineup"></div>
+            <div class="ai-foot">
+              <span class="ai-power" id="aiPower">敌方战力 0</span>
+              <button class="btn btn-mini btn-secondary" id="btnRerollAI"><svg><use href="#i-dice"></use></svg> 换个对手</button>
+            </div>
+          </div>
+        </div>
+        <div class="rules-strip">
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-crystal"></use></svg></span><div><b>每回合 8 颗源石</b><p>双方每回合开始时各有 8 颗源石，回合结束清零，不累积到下回合。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-spark"></use></svg></span><div><b>技能消耗 2 颗 · 手动指定</b><p>指令阶段点击我方角色或下方指令卡，选择本回合释放技能的角色；其余角色自动普通攻击。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>投币先手 · 右键定顺位</b><p>每场战斗前投币决定先手方，先手方整队先行；指令阶段右键点击我方角色可按点击顺序置顶出手，再次右键取消，未置顶按先手值排序。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>抽卡 · 段位 · 幻兽助战</b><p>开局 50 抽；普通与段位 AI 胜利各 +5 抽。讨伐巨兽首通 +10 抽并解锁助战幻兽，每局携带 1 位、每回合可发动 1 次。</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== RAID ===== -->
+    <section class="screen" id="screen-raid" data-screen="raid">
+      <div class="screen-inner">
+        <div class="screen-head">
+          <div><div class="eyebrow"><span class="pulse-dot"></span> BEAST RAID · 36 人联军</div><h2 class="screen-title">巨兽讨伐战</h2><p class="screen-sub">1 名玩家 + 5 名 AI 队友各自携带自己的 6 人队伍，共 36 名角色一起讨伐巨兽；首次击败解锁对应幻兽助战，并获得 10 抽奖励。</p></div>
+          <div class="raid-head-reward"><span>首次讨伐奖励</span><b><svg><use href="#i-gem"></use></svg> +10 抽 + 助战幻兽</b><small>每只巨兽首通一次 · 失败不扣次数</small></div>
+        </div>
+        <div class="raid-tabs" id="raidBeastTabs"></div>
+        <div class="raid-layout">
+          <div class="panel raid-boss-panel" id="raidBossPanel"></div>
+          <div class="raid-side">
+            <div class="assist-strip panel" id="raidAssistStrip"></div>
+            <div class="panel raid-join-panel">
+              <div class="prep-panel-head">
+                <div><span class="eyebrow">RAID ALLIANCE · 36 人</span><h3>讨伐联军 <em>你 + 5 名 AI 队友各自率队</em></h3></div>
+                <button class="btn btn-mini btn-secondary" id="btnRaidRerollAllies" type="button"><svg><use href="#i-dice"></use></svg> 重新匹配 AI 队友</button>
+              </div>
+              <div class="raid-team-list" id="raidTeamList"></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel raid-squad-panel">
+          <div class="prep-panel-head">
+            <div><span class="eyebrow">MY TEAM</span><h3>我的出战队伍（使用当前编队的 6 名角色）</h3></div>
+            <button class="btn btn-mini btn-secondary" id="btnRaidEditTeam"><svg><use href="#i-grid"></use></svg> 调整我的编队</button>
+          </div>
+          <div class="prep-lineup raid-lineup" id="raidSquad"></div>
+          <div class="my-stats" id="raidStats"></div>
+          <div class="prep-warning hidden" id="raidWarning"></div>
+          <button class="btn btn-primary btn-xl" id="btnRaidStart"><svg><use href="#i-arena"></use></svg> 开始讨伐 <svg class="btn-arrow"><use href="#i-arrow"></use></svg></button>
+        </div>
+        <div class="rules-strip raid-rules">
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-users"></use></svg></span><div><b>1 玩家 + 5 名 AI · 共 36 人</b><p>你指挥自己编队的 6 名角色；5 名 AI 队友各自拥有 6 人队伍（共 30 人）并自动选择技能与目标。每支队伍每回合各自拥有 8 颗源石，治疗 / 护盾 / 增益等技能只对本队角色生效。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>投币先手 · 右键顺位</b><p>每场战斗开始前投币决定先手方，先手方整队先行；右键点击任意我方角色可按点击顺序置顶出手，未置顶按先手值排序。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-crystal"></use></svg></span><div><b>本队技能只对本队生效 · 巨兽免疫禁锢</b><p>每支队伍的治疗、护盾、增益与助战技能只对自己队伍的 6 名角色生效，不会作用于其他队伍；巨兽免疫禁锢、按冷却施法，群体技能会命中联军全体。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>首通奖励 · 助战幻兽</b><p>首次击败巨兽解锁其助战形态 + 10 抽（1000 星钻）。助战幻兽属于玩家队伍，每局携带 1 位、每回合可发动 1 次，只对玩家自己的 6 人队伍生效。</p></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>纪堂 2726 · 无限制格斗</span><span class="foot-dot"></span><span>6V6 横版卡牌对战</span><span class="foot-dot"></span><span>本地存档，无需联网</span><span class="foot-dot"></span><span id="appVersion">v1.3.1</span>
+  </footer>
+
+  <!-- ============ GACHA OVERLAY ============ -->
+  <div class="gacha-overlay hidden" id="gachaOverlay" aria-hidden="true">
+    <div class="go-backdrop"></div>
+    <div class="gacha-flash" id="gachaFlash"></div>
+    <div class="gacha-stage" id="gachaStage"></div>
+  </div>
+
+  <!-- ============ MODAL ROOT ============ -->
+  <div class="modal-root hidden" id="modalRoot" aria-hidden="true"></div>
+
+  <!-- ============ TOASTS ============ -->
+  <div class="toast-root" id="toastRoot" aria-live="polite"></div>
+
+  <!-- ============ BATTLE ============ -->
+  <div class="battle hidden" id="battle" aria-hidden="true">
+    <div class="stage-wrap" id="stageWrap">
+      <div class="stage" id="stage">
+        <div class="arena-sky"></div>
+        <div class="arena-moon"></div>
+        <div class="arena-clouds c1"></div><div class="arena-clouds c2"></div>
+        <div class="arena-city"></div>
+        <div class="arena-floor"></div>
+        <div class="arena-glow left"></div><div class="arena-glow right"></div>
+        <div class="arena-vignette"></div>
+
+        <div class="unit-layer" id="unitLayer"></div>
+        <canvas class="fx-canvas" id="fxCanvas" width="1600" height="900"></canvas>
+        <div class="float-layer" id="floatLayer"></div>
+
+        <header class="hud" id="battleHud">
+          <div class="hud-team ally">
+            <div class="hud-emblem">我方</div>
+            <div class="hud-main">
+              <div class="hud-row"><span class="hud-name" id="allyHudName">我的编队</span><span class="hud-hp-text" id="allyHpText">HP 0 / 0</span></div>
+              <div class="hud-team-hp"><i id="allyTeamHp"></i></div>
+              <div class="hud-src" id="allySource">
+                <svg class="src-icon"><use href="#i-crystal"></use></svg>
+                <span class="src-label">源石</span>
+                <b class="src-num" id="allySrcNum">8</b>
+                <span class="src-cap">/ 10</span>
+                <span class="src-pips" id="allySrcPips"></span>
+              </div>
+            </div>
+          </div>
+          <div class="hud-center">
+            <div class="hud-round"><span>ROUND</span><b id="hudRound">01</b></div>
+            <div class="hud-phase" id="hudPhase">准备阶段</div>
+            <div class="hud-first hidden" id="hudFirst">先手 · 我方</div>
+          </div>
+          <div class="hud-team enemy">
+            <div class="hud-emblem">敌方</div>
+            <div class="hud-main">
+              <div class="hud-row"><span class="hud-hp-text" id="enemyHpText">HP 0 / 0</span><span class="hud-name" id="enemyHudName">随机 AI</span></div>
+              <div class="hud-team-hp"><i id="enemyTeamHp"></i></div>
+              <div class="hud-src" id="enemySource">
+                <span class="src-pips" id="enemySrcPips"></span>
+                <span class="src-cap">/ 10</span>
+                <b class="src-num" id="enemySrcNum">8</b>
+                <span class="src-label">源石</span>
+                <svg class="src-icon"><use href="#i-crystal"></use></svg>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="stage-utils">
+          <button class="util-btn" id="btnSpeed" title="切换战斗速度（×1 / ×2 / ×3）"><svg><use href="#i-bolt"></use></svg><span id="speedLabel">×1</span></button>
+          <button class="util-btn" id="btnAuto" title="自动指挥：由 AI 替你选择技能与集火"><svg><use href="#i-robot"></use></svg><span id="autoLabel">自动指挥</span></button>
+          <button class="util-btn util-danger" id="btnRetreat" title="撤退"><svg><use href="#i-x"></use></svg><span>撤退</span></button>
+        </div>
+
+        <div class="ticker" id="battleTicker"><span class="ticker-icon"><svg><use href="#i-spark"></use></svg></span><span class="ticker-text" id="tickerText">战斗即将开始</span></div>
+        <div class="turn-banner" id="turnBanner"><b id="bannerMain"></b><span id="bannerSub"></span></div>
+
+        <div class="command-bar" id="commandBar">
+          <div class="cmd-left">
+            <div class="cmd-title"><span class="live-dot"></span><span id="cmdTitle">指令阶段</span><b id="cmdCount">已选 0 人</b></div>
+            <div class="cmd-hint" id="cmdHint">左键选技能 · 右键点我方角色定出手顺位</div>
+            <div class="cmd-subhint" id="cmdSubhint">点击敌方标记集火 · 先手待投币</div>
+            <button class="cmd-reset-order" id="btnResetOrder" type="button" disabled><svg><use href="#i-reset"></use></svg><span>右键角色可调整出手顺位</span></button>
+          </div>
+          <div class="cmd-chips" id="cmdChips"></div>
+          <div class="cmd-right">
+            <button class="cmd-focus" id="cmdFocus" title="点击清除集火标记"><svg><use href="#i-arena"></use></svg><span id="cmdFocusText">集火：未指定</span></button>
+            <button class="btn-start-round" id="btnStartRound"><span id="startRoundLabel">开始行动</span><svg><use href="#i-arrow"></use></svg></button>
+          </div>
+        </div>
+
+        <div class="assist-bar hidden" id="assistBar"></div>
+
+        <div class="coin-overlay hidden" id="coinOverlay" aria-hidden="true">
+          <div class="coin-panel">
+            <div class="coin-kicker">COIN TOSS · 先手判定</div>
+            <div class="coin-title">投币决定本场先手</div>
+            <div class="coin-wrap">
+              <div class="coin-shadow"></div>
+              <div class="coin-3d" id="coin3d">
+                <span class="coin-face coin-front"><i>先</i></span>
+                <span class="coin-face coin-back"><i>手</i></span>
+              </div>
+            </div>
+            <div class="coin-sub" id="coinSub">金币旋转中…</div>
+            <div class="coin-result" id="coinResult"></div>
+          </div>
+        </div>
+
+        <div class="cutin" id="cutin"></div>
+        <div class="flash-layer" id="flashLayer"></div>
+        <div class="battle-result hidden" id="battleResult"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js?v=1.3.1"></script>
+  <script src="js/audio.js?v=1.3.1"></script>
+  <script src="js/store.js?v=1.3.1"></script>
+  <script src="js/fx.js?v=1.3.1"></script>
+  <script src="js/battle.js?v=1.3.1"></script>
+  <script src="js/app.js?v=1.3.1"></script>
+</body>
+</html>
