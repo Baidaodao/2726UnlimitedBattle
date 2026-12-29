@@ -49,6 +49,33 @@
 
   function hasText(v) { return typeof v === 'string' && v.length > 0; }
 
+  function escHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
+  }
+
+  /** 好友联机：可复现的随机数（mulberry32）。同一 seed 在双方客户端产生相同序列，保证规则随机结果一致 */
+  function makeRng(seed) {
+    let a = (seed >>> 0) || 0x9e3779b9;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** 规则随机选目标：单机沿用 D.pick；好友联机使用本场种子随机 */
+  function rngPick(S, list) {
+    if (!list || !list.length) return null;
+    if (S && S.mode === 'friend' && typeof S.rng === 'function') {
+      return list[Math.floor(S.rng() * list.length) % list.length];
+    }
+    return D.pick(list);
+  }
+
   function toast(msg, type) {
     if (window.JT.App && typeof window.JT.App.toast === 'function') window.JT.App.toast(msg, type);
   }
@@ -109,10 +136,10 @@
     return { ally: RU.BASE_SOURCES, enemy: RU.BASE_SOURCES };
   }
 
-  /** 减攻下限：我方角色最低降至 100（基础攻击低于 100 者保持原攻击），敌方普通角色最低 0；巨兽免疫减攻 */
+  /** 减攻下限：我方角色最低降至 100（基础攻击低于 100 者保持原攻击），敌方普通角色最低 0；巨兽免疫减攻；好友切磋双方对称（都按 100） */
   function weakenFloor(u) {
     if (!u) return 0;
-    if (u.side === 'ally') return Math.min(u.baseAtk || u.atk || 0, 100);
+    if (u.side === 'ally' || u.pvp) return Math.min(u.baseAtk || u.atk || 0, 100);
     return 0;
   }
 
@@ -181,9 +208,13 @@
     return daka.concat(rest).map(u => u.uid);
   }
 
-  /** 我方右键顺位：再次右键取消置顶；仅指令阶段可用 */
+  /** 我方右键顺位：再次右键取消置顶；仅指令阶段可用（好友切磋为双方对称，不支持右键顺位） */
   function toggleOrderPin(S, uid) {
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend') {
+      toast('好友切磋统一按先手值与站位排序，不支持右键调整顺位', 'info');
+      return;
+    }
     const u = S.byUid[uid];
     if (!u || u.side !== 'ally' || !u.alive) return;
     if (S.auto) setAuto(S, false);
@@ -272,19 +303,21 @@
 
   function chooseBasicTarget(S, u) {
     const targetSide = u.side === 'ally' ? 'enemy' : 'ally';
-    if (u.side === 'ally' && S.focusUid) {
-      const f = S.byUid[S.focusUid];
-      if (f && f.side === 'enemy' && f.alive && !isStealthed(S, f)) return f;
+    const focusUid = u.side === 'ally' ? S.focusUid : S.focusEnemyUid;
+    if (focusUid) {
+      const f = S.byUid[focusUid];
+      if (f && f.side === targetSide && f.alive && !isStealthed(S, f)) return f;
     }
     return frontTarget(S, targetSide);
   }
 
-  /** 指定单体目标：优先集火目标（且未被隐身规避），否则最靠前排血量最低者 */
+  /** 指定单体目标：优先集火目标（且未被隐身规避），否则最靠前排血量最低者；好友联机双方各自拥有集火目标 */
   function chooseDesignatedTarget(S, u) {
     const targetSide = u.side === 'ally' ? 'enemy' : 'ally';
-    if (u.side === 'ally' && S.focusUid) {
-      const f = S.byUid[S.focusUid];
-      if (f && f.side === 'enemy' && f.alive && !isStealthed(S, f)) return f;
+    const focusUid = u.side === 'ally' ? S.focusUid : S.focusEnemyUid;
+    if (focusUid) {
+      const f = S.byUid[focusUid];
+      if (f && f.side === targetSide && f.alive && !isStealthed(S, f)) return f;
     }
     return frontTarget(S, targetSide);
   }
@@ -649,7 +682,8 @@
       }
       const lockedMate = false;
       const controlled = !!(u.controlledTurns > 0 && u.controlledSide && u.controlledSide !== u.side);
-      const disabled = (S.phase !== 'command' || controlled || !skillAvailable(S, u)) ? ' disabled' : '';
+      const lockedFriend = S.mode === 'friend' && S.friendSubmitted;
+      const disabled = (S.phase !== 'command' || controlled || lockedFriend || !skillAvailable(S, u)) ? ' disabled' : '';
       const cost = u.char.skill
         ? '<span class="chip-cost"><svg><use href="#i-crystal"></use></svg>2</span>'
         : '<span class="chip-cost chip-cost-none">—</span>';
@@ -669,7 +703,19 @@
     ui.cmdBar.classList.toggle('is-resolving', S.phase === 'reveal' || S.phase === 'resolving');
     ui.cmdBar.classList.toggle('is-result', S.phase === 'result');
 
-    if (S.phase === 'command') {
+    if (S.phase === 'command' && S.mode === 'friend') {
+      const remoteReady = !!(S.friendRemoteReady || (S.friendPlansByRound && S.friendPlansByRound[S.round]));
+      const secs = S.friendLeft == null ? 30 : S.friendLeft;
+      ui.cmdTitle.textContent = '好友切磋 · 指令阶段';
+      ui.cmdCount.textContent = S.friendSubmitted ? '已提交 · 等待对手' : ('已选 ' + S.allyPlan.length + ' 人');
+      ui.cmdHint.textContent = '左键选技能（2 源石）· 点击敌方集火 · 双方同时提交后公开结算';
+      ui.cmdSubhint.textContent = (S.friendSubmitted
+        ? (remoteReady ? '双方指令已齐 · 即将开战…' : '你的指令已提交，等待对手选择…')
+        : (remoteReady ? '对手已提交 · 请选择并提交你的指令' : '隐藏选择，等待双方提交指令') +
+          ' · 倒计时 ' + secs + ' 秒 · 先手：' + (S.firstSide === 'enemy' ? '对手' : '我方'));
+      ui.startLabel.textContent = S.friendSubmitted ? '已提交 · 等待对手' : '提交指令';
+      ui.btnStart.disabled = !!S.friendSubmitted;
+    } else if (S.phase === 'command') {
       ui.cmdTitle.textContent = '指令阶段';
       ui.cmdCount.textContent = S.isRaid
         ? ('我的队伍已选 ' + S.allyPlan.length + ' 人 · AI 盟军 30 人自动')
@@ -687,16 +733,31 @@
       const total = S.order.length || 0;
       const cur = S.phase === 'reveal' ? 0 : Math.min((S.orderIndex >= 0 ? S.orderIndex + 1 : 0), total);
       ui.cmdCount.textContent = '行动 ' + cur + ' / ' + total;
-      ui.cmdHint.textContent = '按投币先手方阵营块与右键顺位依次行动，已选技能自动释放';
-      ui.cmdSubhint.textContent = '观战中 · 可点击右上角切换速度或开启自动指挥';
+      ui.cmdHint.textContent = S.mode === 'friend'
+        ? '好友切磋 · 双方指令已公开，按先手方整队顺序依次行动'
+        : '按投币先手方阵营块与右键顺位依次行动，已选技能自动释放';
+      ui.cmdSubhint.textContent = S.mode === 'friend'
+        ? '观战中 · 可点击右上角切换本地动画速度'
+        : '观战中 · 可点击右上角切换速度或开启自动指挥';
       ui.startLabel.textContent = '结算中…';
       ui.btnStart.disabled = true;
     } else if (S.phase === 'intro') {
       ui.cmdTitle.textContent = '准备阶段';
       ui.cmdCount.textContent = S.isRaid ? '36 人联军入场中' : '';
-      ui.cmdHint.textContent = S.isRaid ? '1 名玩家 + 5 名 AI 队友各自携带 6 人队伍入场…' : '双方队伍正在入场…';
-      ui.cmdSubhint.textContent = '即将进入指令阶段，请准备选择技能';
+      ui.cmdHint.textContent = S.mode === 'friend'
+        ? '好友切磋 · 双方队伍入场中…'
+        : (S.isRaid ? '1 名玩家 + 5 名 AI 队友各自携带 6 人队伍入场…' : '双方队伍正在入场…');
+      ui.cmdSubhint.textContent = S.mode === 'friend'
+        ? '投币决定先手 · 随后双方同时选择并提交本回合指令'
+        : '即将进入指令阶段，请准备选择技能';
       ui.startLabel.textContent = '准备中…';
+      ui.btnStart.disabled = true;
+    } else if (S.mode === 'friend') {
+      ui.cmdTitle.textContent = '好友切磋结束';
+      ui.cmdCount.textContent = '';
+      ui.cmdHint.textContent = '本局好友切磋已结束，请查看结算结果';
+      ui.cmdSubhint.textContent = '返回房间后双方再次准备即可再来一局';
+      ui.startLabel.textContent = '战斗结束';
       ui.btnStart.disabled = true;
     } else {
       ui.cmdTitle.textContent = '战斗结束';
@@ -710,13 +771,19 @@
     const focused = S.focusUid ? S.byUid[S.focusUid] : null;
     ui.cmdFocus.classList.toggle('active', !!(focused && focused.alive && S.phase === 'command'));
     ui.cmdFocusText.textContent = focused && focused.alive ? '集火：' + focused.char.name : '集火：未指定';
-    ui.cmdFocus.disabled = !(isCmd && focused && focused.alive);
+    ui.cmdFocus.disabled = !(isCmd && focused && focused.alive) || (S.mode === 'friend' && S.friendSubmitted);
 
     if (ui.btnResetOrder) {
       const hasPins = !!(S.manualOrder && S.manualOrder.length);
-      ui.btnResetOrder.disabled = !(isCmd && hasPins);
-      ui.btnResetOrder.classList.toggle('active', hasPins);
-      ui.btnResetOrder.innerHTML = '<svg><use href="#i-reset"></use></svg><span>' + (hasPins ? '重置右键顺位（' + S.manualOrder.length + '）' : '右键角色可调整出手顺位') + '</span>';
+      if (S.mode === 'friend') {
+        ui.btnResetOrder.disabled = true;
+        ui.btnResetOrder.classList.remove('active');
+        ui.btnResetOrder.innerHTML = '<svg><use href="#i-reset"></use></svg><span>好友切磋按先手值与站位自动排序</span>';
+      } else {
+        ui.btnResetOrder.disabled = !(isCmd && hasPins);
+        ui.btnResetOrder.classList.toggle('active', hasPins);
+        ui.btnResetOrder.innerHTML = '<svg><use href="#i-reset"></use></svg><span>' + (hasPins ? '重置右键顺位（' + S.manualOrder.length + '）' : '右键角色可调整出手顺位') + '</span>';
+      }
     }
   }
 
@@ -840,7 +907,7 @@
    * 战斗状态初始化
    * ============================================================ */
   function makeUnit(side, slot, meta, char, opts) {
-    // 玩家自己的角色使用玩家存档强化；段位赛敌方角色使用段位对应强化等级；AI 盟军、普通 AI 与巨兽使用基础属性
+    // 玩家自己的角色使用玩家存档强化；段位赛敌方角色使用段位对应强化等级；好友联机敌方按对方提交的逐角色强化等级；AI 盟军、普通 AI 与巨兽使用基础属性
     opts = opts || {};
     const team = side === 'ally' ? (opts.team == null ? 0 : opts.team) : null;
     const isPlayerSide = side === 'ally' && team === 0;
@@ -929,8 +996,16 @@
       const ac = D.getChar(allyTeam[slot]);
       if (ac) units.push(makeUnit('ally', slot, meta, ac, { team: 0, teamSlot: slot }));
       const ec = D.getChar(enemyTeam[slot]);
-      if (ec) units.push(makeUnit('enemy', slot, meta, ec, { enhanceLevel: enemyEnhanceLevel }));
+      if (ec) {
+        let eLv = enemyEnhanceLevel;
+        if (S.mode === 'friend') {
+          const rawLv = S.enemy && S.enemy.levels ? S.enemy.levels[ec.id] : 0;
+          eLv = Math.max(0, Math.min(D.ENHANCE_MAX_LEVEL, Number(rawLv) || 0));
+        }
+        units.push(makeUnit('enemy', slot, meta, ec, { enhanceLevel: eLv }));
+      }
     }
+    if (S.mode === 'friend') units.forEach(u => { u.pvp = true; });
     return units;
   }
 
@@ -1067,8 +1142,11 @@
 
   function updateAutoUI(S) {
     if (!ui) return;
-    ui.btnAuto.classList.toggle('active', !!S.auto);
-    ui.autoLabel.textContent = S.auto ? '自动指挥 · 开' : '自动指挥';
+    const friend = S.mode === 'friend';
+    ui.btnAuto.classList.toggle('active', !friend && !!S.auto);
+    ui.btnAuto.disabled = friend;
+    ui.btnAuto.title = friend ? '好友切磋由你本人下达指令，不能使用自动指挥' : '自动指挥：由 AI 替你选择技能与集火';
+    ui.autoLabel.textContent = friend ? '自动指挥（联机禁用）' : (S.auto ? '自动指挥 · 开' : '自动指挥');
   }
 
   function cycleSpeed(S) {
@@ -1109,6 +1187,10 @@
   }
 
   function setAuto(S, on) {
+    if (S.mode === 'friend') {
+      if (on) toast('好友切磋由你本人选择技能与提交指令，自动指挥不可用', 'info');
+      return;
+    }
     if (S.auto === on) {
       if (on) scheduleAutoCommand(S, 300);
       return;
@@ -1127,6 +1209,7 @@
 
   function togglePlayerSkill(S, uid) {
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend' && S.friendSubmitted) return;
     const u = S.byUid[uid];
     if (!u || u.side !== 'ally' || !u.alive) return;
     if (!isPlayerUnit(S, u)) {
@@ -1171,6 +1254,7 @@
 
   function toggleFocus(S, uid) {
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend' && S.friendSubmitted) return;
     const u = S.byUid[uid];
     if (!u || u.side !== 'enemy' || !u.alive) return;
     if (S.auto) setAuto(S, false);
@@ -1200,8 +1284,183 @@
     return { plan: valid, sim };
   }
 
+  /* ============================================================
+   * 好友联机（P2P）：本地指令提交 / 远程指令接收 / 同种子同步结算
+   * ============================================================ */
+  function clearFriendTimer(S) {
+    if (S && S.friendTimer) {
+      clearInterval(S.friendTimer);
+      S.friendTimer = null;
+    }
+  }
+
+  function startFriendTimer(S) {
+    clearFriendTimer(S);
+    S.friendLeft = 30;
+    S.friendDeadline = Date.now() + 30000;
+    S.friendTimer = setInterval(function () {
+      if (!isActive(S) || S.mode !== 'friend' || S.phase !== 'command' || S.friendSubmitted) return;
+      const left = Math.max(0, Math.ceil((S.friendDeadline - Date.now()) / 1000));
+      if (left !== S.friendLeft) {
+        S.friendLeft = left;
+        updateCommandBar(S);
+      }
+      if (left <= 0) {
+        submitFriendPlan(S, [], null, true);
+      }
+    }, 200);
+  }
+
+  function submitFriendPlanFromUI(S) {
+    if (!isActive(S) || S.mode !== 'friend' || S.phase !== 'command' || S.friendSubmitted) return;
+    const clean = sanitizePlan(S, S.allyPlan);
+    S.allyPlan = clean.plan.slice();
+    const casts = clean.plan.map(function (uid) {
+      const u = S.byUid[uid];
+      return u ? u.slot : null;
+    }).filter(function (v) { return v != null; });
+    let focus = null;
+    if (S.focusUid) {
+      const f = S.byUid[S.focusUid];
+      if (f && f.side === 'enemy' && f.alive) focus = f.slot;
+    }
+    submitFriendPlan(S, casts, focus, false);
+  }
+
+  function submitFriendPlan(S, casts, focus, auto) {
+    if (!isActive(S) || S.mode !== 'friend' || S.phase !== 'command' || S.friendSubmitted) return;
+    clearFriendTimer(S);
+    S.friendSubmitted = true;
+    S.friendLocalPlan = {
+      casts: Array.isArray(casts) ? casts.slice() : [],
+      focus: focus == null ? null : focus,
+      auto: !!auto
+    };
+    if (auto) {
+      S.allyPlan = [];
+      S.focusUid = null;
+    }
+    if (typeof S.onFriendPlan === 'function') {
+      try {
+        S.onFriendPlan({ round: S.round, casts: S.friendLocalPlan.casts.slice(), focus: S.friendLocalPlan.focus, auto: !!auto });
+      } catch (e) { /* noop */ }
+    }
+    if (auto) setTicker(S, '本回合操作超时，已自动提交普通攻击指令，等待对手…', '');
+    else setTicker(S, '指令已提交，等待对手提交本回合指令…', '');
+    refreshCommandUI(S);
+    maybeStartFriendRound(S);
+  }
+
+  function friendReceivePlan(S, plan) {
+    if (!isActive(S) || S.mode !== 'friend' || !plan) return false;
+    const r = plan.round | 0;
+    if (r < 1 || r > RU.MAX_ROUNDS) return false;
+    if (!S.friendPlansByRound) S.friendPlansByRound = {};
+    S.friendPlansByRound[r] = {
+      casts: Array.isArray(plan.casts) ? plan.casts.slice() : [],
+      focus: plan.focus == null ? null : plan.focus,
+      auto: !!plan.auto
+    };
+    if (S.phase === 'command' && r === S.round) {
+      S.friendRemoteReady = true;
+      if (S.friendSubmitted) maybeStartFriendRound(S);
+      else {
+        setTicker(S, '对手已提交本回合指令，等待你提交…', 'enemy');
+        refreshCommandUI(S);
+      }
+    }
+    return true;
+  }
+
+  function maybeStartFriendRound(S) {
+    if (!isActive(S) || S.mode !== 'friend' || S.phase !== 'command') return;
+    const remote = S.friendPlansByRound && S.friendPlansByRound[S.round];
+    if (!S.friendSubmitted || !remote) return;
+    startFriendRound(S, remote);
+  }
+
+  /** 双方指令齐备后，以同一初始状态、同一顺序应用双方方案并开始本地动画结算 */
+  function startFriendRound(S, remote) {
+    if (!isActive(S) || S.mode !== 'friend' || S.phase !== 'command') return;
+    clearFriendTimer(S);
+    clearAutoTimers(S);
+    const bs = baseSources(S);
+    const local = S.friendLocalPlan || { casts: [], focus: null };
+    const enemyRaw = remote || { casts: [], focus: null };
+
+    const buildSide = function (side, casts) {
+      const prefix = side === 'ally' ? 'a' : 'e';
+      const startOwn = side === 'ally' ? bs.ally : bs.enemy;
+      const startEnemy = side === 'ally' ? bs.enemy : bs.ally;
+      const valid = [];
+      let sim = simulatePlan([], S.byUid, startOwn, startEnemy);
+      (casts || []).forEach(function (slot) {
+        if (typeof slot !== 'number' || !isFinite(slot) || slot < 0 || slot > 5) return;
+        const uid = prefix + (slot | 0);
+        const u = S.byUid[uid];
+        if (!u || !u.alive) return;
+        const test = simulatePlan(valid.concat(uid), S.byUid, startOwn, startEnemy);
+        if (test.valid) { valid.push(uid); sim = test; }
+      });
+      return { sim: sim, ordered: sim.ordered.map(function (u) { return u.uid; }) };
+    };
+
+    const allySide = buildSide('ally', local.casts);
+    const enemySide = buildSide('enemy', enemyRaw.casts);
+    S.allyPlan = allySide.ordered;
+    S.enemyPlan = enemySide.ordered;
+    S.sources.ally = allySide.sim.own;
+    S.sources.enemy = enemySide.sim.own;
+
+    // 本机玩家选择的集火目标 + 对手提交的集火目标（映射到我方角色槽位），双方规则对称
+    S.focusUid = null;
+    if (local.focus != null) {
+      const fu = S.byUid['e' + (local.focus | 0)];
+      if (fu && fu.alive && !isStealthed(S, fu)) S.focusUid = fu.uid;
+    }
+    S.focusEnemyUid = null;
+    if (enemyRaw.focus != null) {
+      const eu = S.byUid['a' + (enemyRaw.focus | 0)];
+      if (eu && eu.alive && !isStealthed(S, eu)) S.focusEnemyUid = eu.uid;
+    }
+
+    S.order = getActionOrder(S);
+    S.orderIndex = -1;
+    S.activeUid = null;
+    S.phase = 'reveal';
+
+    S.units.forEach(function (u) {
+      const inPlan = u.side === 'ally' ? S.allyPlan.indexOf(u.uid) >= 0 : S.enemyPlan.indexOf(u.uid) >= 0;
+      u.queued = !!(u.alive && inPlan);
+      updateUnitDom(S, u);
+    });
+
+    const allyNames = S.allyPlan.map(function (uid) {
+      const au = S.byUid[uid];
+      return au && au.char.skill ? au.char.name + '·' + au.char.skill.name : '';
+    }).filter(Boolean);
+    const enemyNames = S.enemyPlan.map(function (uid) {
+      const eu = S.byUid[uid];
+      return eu && eu.char.skill ? eu.char.name + '·' + eu.char.skill.name : '';
+    }).filter(Boolean);
+    setTicker(S, '双方指令已公开：我方' + (allyNames.length ? allyNames.join('、') : '全员普通攻击') +
+      ' · 对手' + (enemyNames.length ? enemyNames.join('、') : '全员普通攻击'), '');
+
+    Audio.play('tick');
+    refreshCommandUI(S);
+
+    const allyLoss = bs.ally - S.sources.ally;
+    if (allyLoss > 0) {
+      pulseSource(S, 'ally', 'down');
+      sourceFloat(S, 'ally', '-' + allyLoss, 'ft-src-down');
+    }
+
+    scheduleFlow(S, 780 / S.speed, function () { resolveRound(S); });
+  }
+
   function confirmPlayerPlan(S) {
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend') { submitFriendPlanFromUI(S); return; }
     clearAutoTimers(S);
     let clean = sanitizePlan(S, S.allyPlan);
     if (S.isRaid) {
@@ -1317,6 +1576,16 @@
       const f = S.byUid[S.focusUid];
       if (!f || !f.alive) S.focusUid = null;
     }
+    if (S.focusEnemyUid) {
+      const ef = S.byUid[S.focusEnemyUid];
+      if (!ef || !ef.alive) S.focusEnemyUid = null;
+    }
+    if (S.mode === 'friend') {
+      S.friendSubmitted = false;
+      S.friendLocalPlan = null;
+      S.friendRemoteReady = !!(S.friendPlansByRound && S.friendPlansByRound[S.round]);
+      startFriendTimer(S);
+    }
     S.units.forEach(u => {
       u.queued = false;
       u.acted = false;
@@ -1388,6 +1657,9 @@
       const allyCount = S.units.filter(u => u.side === 'ally').length;
       showBanner(S, '巨兽讨伐战', '1 名玩家 + 5 名 AI 队友 · 各自率队，共 ' + allyCount + ' 名角色讨伐 ' + S.raidBeast.title + '「' + S.raidBeast.name + '」');
       setTicker(S, '战斗开始前投币决定先手 · 你指挥自己的队伍，5 支 AI 盟军自动作战 · 右键可调整我方顺位', '');
+    } else if (S.mode === 'friend') {
+      showBanner(S, '好友切磋', '6V6 横版对决 · ' + (S.enemy && S.enemy.name ? S.enemy.name : '好友对手') + ' 已就位');
+      setTicker(S, '好友切磋：双方各自使用当前编队与强化 · 同一回合同时选择技能并提交，指令公开后结算', '');
     } else {
       showBanner(S, '战斗开始', '6V6 横版对决 · 随机 AI 对手已就位');
       setTicker(S, '战斗开始前投币决定先手 · 左键选技能，右键点我方角色定出手顺位', '');
@@ -1396,7 +1668,10 @@
     if (!isActive(S)) return;
     await playCoinToss(S);
     if (!isActive(S)) return;
-    setTicker(S, '投币结果：' + (S.firstSide === 'ally' ? '我方' : '敌方') + '先手（先手方整队先行）· 右键点击我方角色可调整队内顺位', S.firstSide === 'ally' ? 'ally' : 'enemy');
+    setTicker(S, S.mode === 'friend'
+      ? '投币结果：' + (S.firstSide === 'ally' ? '我方' : '对手') + '先手（先手方整队先行）· 双方同时选择技能并提交'
+      : '投币结果：' + (S.firstSide === 'ally' ? '我方' : '敌方') + '先手（先手方整队先行）· 右键点击我方角色可调整队内顺位',
+      S.firstSide === 'ally' ? 'ally' : 'enemy');
     await wt(S, 420);
     if (!isActive(S)) return;
     beginRound(S);
@@ -1484,7 +1759,9 @@
     const e = aliveOf(S, 'enemy').length;
     if (a > 0 && e > 0) return false;
     S.over = true;
-    S.winner = (a > 0 && e === 0) ? 'ally' : ((a === 0 && e > 0) ? 'enemy' : 'enemy');
+    if (a > 0 && e === 0) S.winner = 'ally';
+    else if (a === 0 && e > 0) S.winner = 'enemy';
+    else S.winner = S.mode === 'friend' ? (S.firstSide === 'enemy' ? 'enemy' : 'ally') : 'enemy';
     return true;
   }
 
@@ -1495,7 +1772,9 @@
     const er = e.max ? e.hp / e.max : 0;
     S.over = true;
     S.reason = 'timeout';
-    S.winner = ar >= er ? 'ally' : 'enemy';
+    if (ar > er) S.winner = 'ally';
+    else if (er > ar) S.winner = 'enemy';
+    else S.winner = S.mode === 'friend' ? (S.firstSide === 'enemy' ? 'enemy' : 'ally') : 'ally';
   }
 
   /* ============================================================
@@ -1538,6 +1817,7 @@
       source.kills = (source.kills || 0) + 1;
       S.stats.kills[source.side] = (S.stats.kills[source.side] || 0) + 1;
       if (S.focusUid === target.uid) S.focusUid = null;
+      if (S.focusEnemyUid === target.uid) S.focusEnemyUid = null;
     }
     updateUnitDom(S, target);
     updateHud(S);
@@ -2100,7 +2380,7 @@
       await wt(S, 460);
       return;
     }
-    const t = D.pick(pool);
+    const t = rngPick(S, pool);
     const p = unitCenter(S, t);
 
     Audio.play('stun');
@@ -2191,7 +2471,8 @@
     S.sourcePenalty[enemySide] = (S.sourcePenalty[enemySide] || 0) + count;
 
     Audio.play('crystal');
-    setTicker(S, c.name + ' 施放「我偷」· 偷取 ' + count + ' 颗源石，敌方下回合起始源石 -' + count + '！', u.side);
+    const stealTargetWord = u.side === 'ally' ? '敌方' : (S.mode === 'friend' ? '我方' : '敌方');
+    setTicker(S, c.name + ' 施放「我偷」· 偷取 ' + count + ' 颗源石，' + stealTargetWord + '下回合起始源石 -' + count + '！', u.side);
     FX.ring(p.x, p.y, { r0: 112, r1: 52, color: '#ffd36e', width: 6, life: 0.56 / sp });
     FX.ring(p.x, p.y + 42, { r0: 26, r1: 150, color: '#8ef0c2', width: 5, life: 0.6 / sp });
     FX.burst(p.x, p.y, {
@@ -2326,7 +2607,7 @@
     const c = u.char;
     const foes = aliveEnemiesOf(S, u.side);
     if (!foes.length) return;
-    const t = D.pick(foes);
+    const t = rngPick(S, foes);
     const p = unitCenter(S, u);
     const tp = unitCenter(S, t);
     const dir = tp.x >= p.x ? 1 : -1;
@@ -2384,7 +2665,7 @@
     const foes = aliveEnemiesOf(S, u.side);
     if (!foes.length) return null;
     const pool = foes.filter(f => canWeakenTarget(f));
-    return D.pick(pool.length ? pool : foes);
+    return rngPick(S, pool.length ? pool : foes);
   }
 
   /* ---------- 小鬼 · 魅惑 ---------- */
@@ -2646,7 +2927,7 @@
       await wt(S, 480);
       return;
     }
-    const t = D.pick(pool);
+    const t = rngPick(S, pool);
     const p = unitCenter(S, u);
     const tp = unitCenter(S, t);
 
@@ -2900,13 +3181,16 @@
     S.finished = true;
     S.phase = 'result';
     S.activeUid = null;
+    clearFriendTimer(S);
     clearAutoTimers(S);
     clearFlowTimers(S);
 
     const win = S.winner === 'ally';
     const outcome = S.mode === 'raid'
       ? Store.recordRaid(S.raidBeastId, win, S.round)
-      : Store.recordBattle(S.mode, win, S.round);
+      : (S.mode === 'friend'
+        ? { mode: 'friend', win: win, rounds: S.round, crystals: Store.crystals(), reward: 0 }
+        : Store.recordBattle(S.mode, win, S.round));
     S.outcome = outcome;
     if (typeof S.onFinished === 'function') {
       try { S.onFinished(outcome); } catch (e) { /* noop */ }
@@ -2997,8 +3281,62 @@
     Audio.play('select');
   }
 
+  function renderFriendResult(S, win, outcome) {
+    const el = ui.result;
+    const allyUnits = S.units.filter(u => u.side === 'ally');
+    const mvp = allyUnits.slice().sort((a, b) => (b.dealt + b.healed) - (a.dealt + a.healed) || b.kills - a.kills || a.slot - b.slot)[0];
+    const timeout = S.reason === 'timeout';
+    const title = win ? (timeout ? '判定胜利' : '胜利') : (timeout ? '判定败北' : '败北');
+    const oppName = (S.enemy && S.enemy.name) ? S.enemy.name : '好友';
+    const sub = win
+      ? (timeout ? '回合耗尽，你凭剩余血量比例击败了 ' + oppName : '好友切磋胜利！你击败了 ' + oppName)
+      : (timeout ? '回合耗尽，你的剩余血量比例落后于 ' + oppName : '惜败于好友 ' + oppName + '，调整指令再战');
+    const oppLv = S.units.filter(u => u.side === 'enemy').map(u => u.char.name + ' Lv.' + (u.level || 0)).join(' · ');
+    el.className = 'battle-result friend ' + (win ? 'win' : 'lose');
+    el.innerHTML =
+      '<div class="res-rays"></div>' +
+      '<div class="res-card">' +
+        '<div class="res-kicker">' + (win ? 'VICTORY' : 'DEFEAT') + ' · FRIEND BATTLE' + (timeout ? ' · ROUND LIMIT' : '') + '</div>' +
+        '<h2 class="res-title">' + title + '</h2>' +
+        '<p class="res-sub">' + escHtml(sub) + '</p>' +
+        '<div class="res-mode-row"><span class="res-mode-tag friend"><svg><use href="#i-users"></use></svg> 好友联机切磋 · 不发放星钻 · 不计段位与战绩</span></div>' +
+        '<div class="res-mvp">' +
+          '<span class="res-mvp-label">MVP</span>' +
+          '<span class="res-mvp-ava" style="background-image:url(\'' + mvp.char.img + '\')"></span>' +
+          '<div class="res-mvp-info"><b>' + escHtml(mvp.char.name) + '</b><small>' + mvp.char.rarity + ' · ' + escHtml(mvp.char.title) + '</small></div>' +
+          '<div class="res-mvp-stats"><span>造成伤害 <b>' + mvp.dealt + '</b></span><span>治疗 <b>' + mvp.healed + '</b></span><span>击破 <b>' + mvp.kills + '</b></span></div>' +
+        '</div>' +
+        '<div class="res-stats">' +
+          '<div class="res-stat"><span>回合数</span><b>' + S.round + '</b></div>' +
+          '<div class="res-stat"><span>我方总伤害</span><b>' + S.stats.damage.ally + '</b></div>' +
+          '<div class="res-stat"><span>我方治疗</span><b>' + (S.stats.healing.ally || 0) + '</b></div>' +
+          '<div class="res-stat"><span>释放技能</span><b>' + S.stats.skills.ally + '</b></div>' +
+          '<div class="res-stat"><span>击破人数</span><b>' + S.stats.kills.ally + '</b></div>' +
+        '</div>' +
+        '<div class="res-reward none"><span class="res-reward-ico"><svg><use href="#i-users"></use></svg></span><div class="res-reward-text">' +
+          '<b>好友切磋 · 无奖励结算</b><small>对手阵容：' + escHtml(oppLv) + '。返回房间后双方再次准备即可再来一局。</small></div></div>' +
+        '<div class="res-actions">' +
+          '<button class="btn btn-primary btn-lg" data-act="prep"><svg><use href="#i-grid"></use></svg> 返回房间 · 再来一局</button>' +
+          '<button class="btn btn-ghost" data-act="home"><svg><use href="#i-arrow"></use></svg> 离开房间</button>' +
+        '</div>' +
+      '</div>';
+
+    el.classList.remove('hidden');
+    try {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+      const card = el.querySelector('.res-card');
+      if (card) card.animate([
+        { opacity: 0, transform: 'translateY(26px) scale(.94)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' }
+      ], { duration: 460, easing: 'cubic-bezier(.2,.85,.3,1)' });
+    } catch (e) { /* noop */ }
+    if (win) FX.flash('#ffe2a0', 520, 0.3);
+    Audio.play('select');
+  }
+
   function renderResult(S, win, outcome) {
     if (S.mode === 'raid') { renderRaidResult(S, win, outcome); return; }
+    if (S.mode === 'friend') { renderFriendResult(S, win, outcome); return; }
     const el = ui.result;
     const allyUnits = S.units.filter(u => u.side === 'ally');
     let mvp = allyUnits.slice().sort((a, b) => (b.dealt + b.healed) - (a.dealt + a.healed) || b.kills - a.kills || a.slot - b.slot)[0];
@@ -3093,6 +3431,7 @@
     if (!S || S !== active) return;
     S.aborted = true;
     S.over = true;
+    clearFriendTimer(S);
     clearAutoTimers(S);
     clearFlowTimers(S);
     active = null;
@@ -3127,6 +3466,7 @@
   function onUnitLayerClick(e) {
     const S = active;
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend' && S.friendSubmitted) return;
     const el = e.target.closest ? e.target.closest('.unit') : null;
     if (!el) return;
     const u = S.byUid[el.dataset.uid];
@@ -3138,6 +3478,7 @@
   function onChipsClick(e) {
     const S = active;
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend' && S.friendSubmitted) return;
     const btn = e.target.closest ? e.target.closest('.cmd-chip') : null;
     if (!btn || btn.disabled) return;
     togglePlayerSkill(S, btn.dataset.uid);
@@ -3146,6 +3487,7 @@
   function onUnitLayerContext(e) {
     const S = active;
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend' && S.friendSubmitted) return;
     const el = e.target.closest ? e.target.closest('.unit') : null;
     if (!el) return;
     const u = S.byUid[el.dataset.uid];
@@ -3157,6 +3499,7 @@
   function onChipsContext(e) {
     const S = active;
     if (!isActive(S) || S.phase !== 'command') return;
+    if (S.mode === 'friend' && S.friendSubmitted) return;
     const btn = e.target.closest ? e.target.closest('.cmd-chip') : null;
     if (!btn) return;
     const u = S.byUid[btn.dataset.uid];
@@ -3185,16 +3528,17 @@
     if (!S || S.finished || S.phase === 'result') return;
     Audio.play('click');
     const doAbort = function () { abortBattle(); };
+    const friend = S.mode === 'friend';
     if (window.JT.App && typeof window.JT.App.confirm === 'function') {
       window.JT.App.confirm({
-        title: '确认撤退？',
-        message: '撤退会放弃本场对决，不会获得星钻、抽卡次数或段位胜场。',
-        confirmText: '确认撤退',
+        title: friend ? '确认退出好友切磋？' : '确认撤退？',
+        message: friend ? '退出会离开好友房间并结束本局，对手将收到你已离开的提示。' : '撤退会放弃本场对决，不会获得星钻、抽卡次数或段位胜场。',
+        confirmText: friend ? '退出房间' : '确认撤退',
         cancelText: '继续战斗',
         danger: true,
         onConfirm: doAbort
       });
-    } else if (window.confirm('确认撤退？本场不会获得任何奖励。')) {
+    } else if (window.confirm(friend ? '确认退出好友切磋并离开房间？' : '确认撤退？本场不会获得任何奖励。')) {
       doAbort();
     }
   }
@@ -3204,6 +3548,7 @@
     const modal = document.getElementById('modalRoot');
     if (modal && !modal.classList.contains('hidden')) return;
     if (S.phase !== 'command') return;
+    if (S.mode === 'friend' && S.friendSubmitted) return;
     if (e.key >= '1' && e.key <= '6') {
       e.preventDefault();
       const u = S.units.find(x => x.side === 'ally' && x.slot === Number(e.key) - 1);
@@ -3277,6 +3622,7 @@
     ui.cmdFocus.addEventListener('click', function () {
       const S = active;
       if (!isActive(S) || S.phase !== 'command' || !S.focusUid) return;
+      if (S.mode === 'friend' && S.friendSubmitted) return;
       S.focusUid = null;
       Audio.play('deselect');
       refreshCommandUI(S);
@@ -3303,6 +3649,7 @@
     }
 
     const isRaid = opts.mode === 'raid';
+    const isFriend = opts.mode === 'friend';
     let enemy, mode, raidBeast = null, bossChar = null, raidTeams = null;
     if (isRaid) {
       mode = 'raid';
@@ -3323,13 +3670,30 @@
         });
       }
       enemy = { name: '巨兽 · ' + raidBeast.title + ' ' + raidBeast.name, team: [], mode: 'raid' };
+    } else if (isFriend) {
+      mode = 'friend';
+      const src = opts.enemy || {};
+      const rawTeam = Array.isArray(src.team) ? src.team.slice(0, 6) : [];
+      const validTeam = rawTeam.filter(id => !!D.getChar(id));
+      const uniq = new Set(validTeam);
+      if (rawTeam.length !== 6 || validTeam.length !== 6 || uniq.size !== 6) {
+        if (typeof opts.onError === 'function') opts.onError('好友对手阵容数据异常，无法开始对战');
+        return false;
+      }
+      enemy = {
+        name: typeof src.name === 'string' && src.name ? src.name.slice(0, 16) : '好友对手',
+        title: '好友切磋',
+        team: rawTeam.slice(),
+        levels: Object.assign({}, src.levels || {}),
+        mode: 'friend'
+      };
     } else {
       enemy = opts.enemy && Array.isArray(opts.enemy.team) ? opts.enemy : D.generateAIOpponent('normal', 0);
       mode = opts.mode === 'ranked' || enemy.mode === 'ranked' ? 'ranked' : 'normal';
       enemy.mode = mode;
       enemy.team = sanitizeEnemyTeam(enemy);
     }
-    const optAssistId = opts.assistId || (Store.assistId || null);
+    const optAssistId = isFriend ? null : (opts.assistId || (Store.assistId || null));
     const assist = (optAssistId && typeof Store.ownsBeast === 'function' && Store.ownsBeast(optAssistId))
       ? (D.BEAST_MAP[optAssistId] || null) : null;
 
@@ -3341,7 +3705,19 @@
       playerUids: [], playerUidSet: {},
       assist, assistActive: false, kaosActive: false,
       manualOrder: [],
-      firstSide: Math.random() < 0.5 ? 'ally' : 'enemy',
+      firstSide: isFriend && (opts.firstSide === 'ally' || opts.firstSide === 'enemy')
+        ? opts.firstSide
+        : (Math.random() < 0.5 ? 'ally' : 'enemy'),
+      rng: isFriend ? makeRng(opts.seed) : null,
+      friendSeed: isFriend ? ((opts.seed >>> 0) || 0) : 0,
+      friendPlansByRound: {},
+      friendSubmitted: false,
+      friendRemoteReady: false,
+      friendLocalPlan: null,
+      friendTimer: null,
+      friendLeft: 30,
+      friendDeadline: 0,
+      focusEnemyUid: null,
       roundDamage: { ally: 0, enemy: 0, player: 0 },
       assistSource: { side: 'ally', team: 0, dealt: 0, healed: 0, kills: 0 },
       units: [], byUid: {},
@@ -3350,11 +3726,12 @@
       roundBase: { ally: RU.BASE_SOURCES, enemy: RU.BASE_SOURCES },
       sourcePenalty: { ally: 0, enemy: 0 },
       round: 0, phase: 'intro', order: [], orderIndex: -1, activeUid: null,
-      speed: prefSpeed, auto: prefAuto, autoTimers: [], autoEpoch: 0, flowTimers: [],
+      speed: prefSpeed, auto: isFriend ? false : prefAuto, autoTimers: [], autoEpoch: 0, flowTimers: [],
       stats: { damage: { ally: 0, enemy: 0 }, kills: { ally: 0, enemy: 0 }, skills: { ally: 0, enemy: 0 }, healing: { ally: 0, enemy: 0 } },
       over: false, finished: false, aborted: false, winner: null, reason: '',
       onFinished: opts.onFinished, onRematch: opts.onRematch,
-      onEdit: opts.onEdit, onPrep: opts.onPrep, onHome: opts.onHome, onAbort: opts.onAbort
+      onEdit: opts.onEdit, onPrep: opts.onPrep, onHome: opts.onHome, onAbort: opts.onAbort,
+      onFriendPlan: opts.onFriendPlan
     };
     active = S;
 
@@ -3368,7 +3745,9 @@
     ui.bannerMain.textContent = '';
     ui.bannerSub.textContent = '';
     ui.ticker.dataset.tone = '';
-    ui.tickerText.textContent = isRaid ? '巨兽讨伐战 · 36 人联军已就位' : '随机 AI 对手已就位';
+    ui.tickerText.textContent = isRaid
+      ? '巨兽讨伐战 · 36 人联军已就位'
+      : (isFriend ? '好友切磋 · 正在连接双方阵容' : '随机 AI 对手已就位');
     if (ui.coin) { ui.coin.className = 'coin-overlay hidden'; ui.coin.setAttribute('aria-hidden', 'true'); }
     if (ui.assistBar) { ui.assistBar.className = 'assist-bar hidden'; ui.assistBar.innerHTML = ''; }
 
@@ -3409,9 +3788,17 @@
   }
 
   window.JT = window.JT || {};
+  /** 好友联机：接收对手本回合指令（可在指令阶段之前到达，按回合暂存） */
+  function receiveFriendPlan(plan) {
+    const S = active;
+    if (!S || S.mode !== 'friend' || !isActive(S)) return false;
+    return friendReceivePlan(S, plan);
+  }
+
   window.JT.Battle = {
     start, close, abort, resize: resizeBattle,
     getActive: function () { return active; },
+    receiveFriendPlan: receiveFriendPlan,
     _debug: { simulatePlan, aiPlan, effectiveSkillValue, weakenFloor, getSpeed: function () { return prefSpeed; } }
   };
 })();

@@ -652,3 +652,11 @@
 @media (prefers-reduced-motion: reduce) {
   .coin-3d.spinning, .unit-burn-tag.show, .unit-boss-tag.ready { animation: none !important; }
 }
+
+/* ============================================================
+ * 好友联机切磋 · 结算标签
+ * ============================================================ */
+.res-mode-tag.friend { color: #c9f5ff; background: rgba(119, 230, 255, .08); border: 1px solid rgba(119, 230, 255, .3); }
+.res-mode-tag.friend svg { color: var(--cyan); }
+.battle-result.friend .res-card { border-color: rgba(119, 230, 255, .32); box-shadow: 0 40px 100px rgba(0, 0, 0, .7), 0 0 80px rgba(80, 190, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .1); }
+.battle-result.friend.win .res-card { border-color: rgba(255, 211, 110, .36); }

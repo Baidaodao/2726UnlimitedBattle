@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#070612">
   <title>纪堂 2726 · 无限制格斗</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ffd36e'/%3E%3Cstop offset='1' stop-color='%23ff6b6b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0920'/%3E%3Cpath d='M32 8 51 20v24L32 56 13 44V20z' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='m32 19 4 9 9 4-9 4-4 9-4-9-9-4 9-4z' fill='url(%23g)'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles/base.css?v=1.3.3">
-  <link rel="stylesheet" href="styles/screens.css?v=1.3.3">
-  <link rel="stylesheet" href="styles/battle.css?v=1.3.3">
+  <link rel="stylesheet" href="styles/base.css?v=1.6.0">
+  <link rel="stylesheet" href="styles/screens.css?v=1.6.0">
+  <link rel="stylesheet" href="styles/battle.css?v=1.6.0">
 </head>
 <body>
   <!-- ============ SVG ICON SPRITE ============ -->
@@ -52,6 +52,7 @@
       <button class="nav-btn" data-go="roster"><span>角色</span></button>
       <button class="nav-btn" data-go="formation"><span>编队</span></button>
       <button class="nav-btn" data-go="raid"><span>讨伐</span></button>
+      <button class="nav-btn" data-go="pvp"><span>联机</span></button>
       <button class="nav-btn nav-cta" data-go="prep"><span>出击</span></button>
     </nav>
     <div class="topbar-right">
@@ -62,6 +63,7 @@
         <span class="cur-plus">+</span>
       </button>
       <button class="icon-btn" id="btnSound" title="音效开关" aria-label="音效开关"><svg><use href="#i-volume"></use></svg></button>
+      <button class="icon-btn" id="btnMusic" title="背景音乐开关" aria-label="背景音乐开关"><svg><use href="#i-sound-wave"></use></svg></button>
       <button class="icon-btn" id="btnReset" title="重置存档" aria-label="重置存档"><svg><use href="#i-reset"></use></svg></button>
     </div>
   </header>
@@ -80,7 +82,7 @@
               <span class="title-cn">纪堂 <em>2726</em></span>
               <span class="title-sub">无限制格斗</span>
             </h1>
-            <p class="hero-desc">集结 15 位风格迥异的斗士，携三幻兽助战踏上横版星界战场。每场战斗投币定先手、右键定出手顺位；每回合 8 颗源石、每个技能消耗 2 颗——由你亲自指定谁来完成致命一击。</p>
+            <p class="hero-desc">集结 21 位风格迥异的斗士，携三幻兽助战踏上横版星界战场。每场战斗投币定先手、右键定出手顺位；每回合 8 颗源石、每个技能消耗 2 颗——由你亲自指定谁来完成致命一击。</p>
             <div class="hero-actions">
               <button class="btn btn-primary btn-lg" data-go="prep">
                 <svg><use href="#i-arena"></use></svg> 开始对决 <svg class="btn-arrow"><use href="#i-arrow"></use></svg>
@@ -93,7 +95,7 @@
               <span class="hchip"><b>6V6</b> 横版战场</span>
               <span class="hchip"><b>8</b> 源石 / 回合</span>
               <span class="hchip"><b>2</b> 源石 / 技能</span>
-              <span class="hchip hchip-ur"><b>UR 0.1%</b> 神临降世</span>
+              <span class="hchip hchip-ur"><b>UR 0.5%</b> 双 UR 降临</span>
             </div>
           </div>
 
@@ -148,7 +150,7 @@
         <div class="home-modes">
           <article class="mode-card mode-gacha" data-go="gacha" tabindex="0" role="button">
             <div class="mode-ico"><svg><use href="#i-cards"></use></svg></div>
-            <div class="mode-txt"><span class="mode-kicker">GACHA · 星临召唤</span><h3>抽卡招募</h3><p>UR 0.1% / SSR 1% / SR 10% / R 88.9%，十连必得 SR 及以上。</p></div>
+            <div class="mode-txt"><span class="mode-kicker">GACHA · 星临召唤</span><h3>抽卡招募</h3><p>UR 0.5% / SSR 2% / SR 10% / R 87.5%，十连必得 SR 及以上。</p></div>
             <span class="mode-go"><svg><use href="#i-arrow"></use></svg></span>
           </article>
           <article class="mode-card mode-team" data-go="formation" tabindex="0" role="button">
@@ -164,7 +166,7 @@
         </div>
 
         <div class="home-roster">
-          <div class="home-roster-head"><span class="line"></span><h3>全角色图鉴</h3><span class="home-roster-count" id="homeRosterCount">6 / 15 已获得</span><span class="line"></span></div>
+          <div class="home-roster-head"><span class="line"></span><h3>全角色图鉴</h3><span class="home-roster-count" id="homeRosterCount">6 / 21 已获得</span><span class="line"></span></div>
           <div class="home-roster-strip" id="homeRosterStrip"></div>
         </div>
       </div>
@@ -182,26 +184,26 @@
           <div class="gb-aura"></div>
           <div class="gb-ring r1"></div><div class="gb-ring r2"></div><div class="gb-ring r3"></div>
           <div class="gb-copy">
-            <span class="gb-badge"><svg><use href="#i-spark"></use></svg> 星临限定 · UR 概率 0.1%</span>
-            <h2>神临降世</h2>
-            <p class="gb-lead">当黑西装下的赤瞳亮起，整片战场都将接受神谕的裁决。UR 贝利亚携全体 300 点伤害的「神临」降临星界。</p>
+            <span class="gb-badge"><svg><use href="#i-spark"></use></svg> 星临限定 · UR 概率 0.5%</span>
+            <h2>双 UR 降临</h2>
+            <p class="gb-lead">UR 贝利亚以「神临」裁决全场，UR 阿斯塔罗斯携「超光速圣箭」狙杀指定单体——两位 UR 斗士与 6 位新伙伴一同降临星界。</p>
             <ul class="gb-points">
               <li><span class="dot gold"></span> 单抽 <b>100</b> 星钻 · 十连 <b>1000</b> 星钻</li>
               <li><span class="dot rose"></span> 十连第 10 抽必得 <b>SR 及以上</b> 角色</li>
-              <li><span class="dot gold"></span> <b>80 抽必出 SSR</b> · <b>150 抽必出 UR</b>；提前出对应品质即清空保底</li>
+              <li><span class="dot gold"></span> <b>70 抽必出 SSR</b> · <b>160 抽必出 UR</b>；提前出对应品质即清空保底</li>
               <li><span class="dot cyan"></span> 重复卡用于<b>角色强化</b>（最高 5 级解锁彩色边框），满级后自动分解为星钻</li>
             </ul>
             <div class="gb-actions">
               <button class="btn btn-primary btn-lg" id="btnPull10"><svg><use href="#i-cards"></use></svg> 十连召唤 <span class="cost"><svg><use href="#i-gem"></use></svg>1000</span></button>
               <button class="btn btn-secondary btn-lg" id="btnPull1">单次召唤 <span class="cost"><svg><use href="#i-gem"></use></svg>100</span></button>
             </div>
-            <div class="gb-hint" id="gachaHint">初始 50 抽 · 普通 AI / 段位 AI 胜利再得 5 抽 · 80 抽 SSR 保底、150 抽 UR 保底。</div>
+            <div class="gb-hint" id="gachaHint">初始 50 抽 · 普通 AI / 段位 AI 胜利再得 5 抽 · 70 抽 SSR 保底、160 抽 UR 保底（UR 0.5% / SSR 2%）。</div>
           </div>
           <div class="gb-art">
             <div class="gb-art-glow"></div>
             <div class="gb-art-frame"><img src="assets/characters/beiliya.jpg" alt="UR 贝利亚"></div>
             <div class="gb-art-tag"><span class="rarity-tag rarity-UR">UR</span><div><b>贝利亚</b><small>神临降世 · 全体 300 伤害</small></div></div>
-            <div class="gb-art-stats"><span>HP 2000</span><span>ATK 500</span><span>先手 108</span></div>
+            <div class="gb-art-stats"><span>HP 2000</span><span>ATK 800</span><span>先手 108</span></div>
           </div>
         </div>
 
@@ -223,21 +225,21 @@
 
         <div class="rates-panel">
           <div class="rates-head">
-            <div><h3>概率公示</h3><p>单抽基础概率；十连 SR 保底、80 抽 SSR 保底与 150 抽 UR 保底见下方说明。</p></div>
+            <div><h3>概率公示</h3><p>单抽基础概率；十连 SR 保底、70 抽 SSR 保底与 160 抽 UR 保底见下方说明。</p></div>
             <span class="rates-note">同级角色均分该稀有度概率 · 单角色概率保留三位小数</span>
           </div>
           <div class="rates-tiers">
-            <div class="rate-tier tier-UR"><span class="rt-label">UR</span><b>0.1%</b><small>贝利亚 ×1 · 单角色 0.100%</small></div>
-            <div class="rate-tier tier-SSR"><span class="rt-label">SSR</span><b>1.0%</b><small>老白 / 戏子 / 酋长 ×3 · 单角色 0.333%</small></div>
-            <div class="rate-tier tier-SR"><span class="rt-label">SR</span><b>10.0%</b><small>南风 / 450 / TY / 小鬼 / 白小可 / 莫得名称 / 摸鱼睡觉 ×7 · 单角色 1.429%</small></div>
-            <div class="rate-tier tier-R"><span class="rt-label">R</span><b>88.9%</b><small>猪肝 / 徐少 / 鸽子 / 苍老 ×4 · 单角色 22.225%</small></div>
+            <div class="rate-tier tier-UR"><span class="rt-label">UR</span><b>0.5%</b><small>贝利亚 / 阿斯塔罗斯 ×2 · 单角色 0.250%</small></div>
+            <div class="rate-tier tier-SSR"><span class="rt-label">SSR</span><b>2.0%</b><small>老白 / 戏子 / 酋长 / 迷津渡 ×4 · 单角色 0.500%</small></div>
+            <div class="rate-tier tier-SR"><span class="rt-label">SR</span><b>10.0%</b><small>南风 / 450 / TY / 小鬼 / 白小可 / 莫得名称 / 摸鱼睡觉 / 鱼 / 美颌龙 ×9 · 单角色 1.111%</small></div>
+            <div class="rate-tier tier-R"><span class="rt-label">R</span><b>87.5%</b><small>猪肝 / 徐少 / 鸽子 / 苍老 / 猪猪侠 / GG爆 ×6 · 单角色 14.583%</small></div>
           </div>
           <div class="rates-chars" id="ratesChars"></div>
           <div class="rates-fineprint">
-            <p><b>十连保底：</b>前 9 抽按基础概率结算；若前 9 抽未出现 SR 及以上，则第 10 抽在 SR 及以上中结算（UR 0.1% / SSR 1.0% / SR 98.9%）。该保底独立于 80/150 抽保底。</p>
-            <p><b>SSR 保底：</b>累计 80 抽未出现 SSR 及以上时，第 80 抽必出 SSR。提前抽到 SSR 会清空 SSR 保底计数；抽到 UR 会同时清空 SSR 与 UR 保底计数。</p>
-            <p><b>UR 保底：</b>累计 150 抽未出现 UR 时，第 150 抽必出 UR。提前抽到 UR 会清空 UR 保底计数。两种保底计数跨十连累计、永久保留；单抽与十连的每一抽都会计入。</p>
-            <p><b>角色强化：</b>重复卡不再直接分解，而是自动用于强化同名角色：R 每 5 张 +10%、SR 每 3 张 +20%、SSR 每 2 张 +30%、UR 每 1 张 +50% 生命/攻击（加算，每级一次，最多 5 级）；伤害 / 护盾 / 回血类技能效果按相同百分比同步提升，禁锢类技能提升时长（最多 2 回合）。强化 5 次后解锁彩色边框；满级后多余的重复卡按 R 20 / SR 60 / SSR 300 / UR 1500 星钻自动分解。</p>
+            <p><b>十连保底：</b>前 9 抽按基础概率结算；若前 9 抽未出现 SR 及以上，则第 10 抽在 SR 及以上中结算（UR 0.5% / SSR 2.0% / SR 97.5%）。该保底独立于 70/160 抽保底。</p>
+            <p><b>SSR 保底：</b>累计 70 抽未出现 SSR 及以上时，第 70 抽必出 SSR。提前抽到 SSR 会清空 SSR 保底计数；抽到 UR 会同时清空 SSR 与 UR 保底计数。</p>
+            <p><b>UR 保底：</b>累计 160 抽未出现 UR 时，第 160 抽必出 UR。提前抽到 UR 会清空 UR 保底计数。两种保底计数跨十连累计、永久保留；单抽与十连的每一抽都会计入。</p>
+            <p><b>角色强化：</b>重复卡不再直接分解，而是自动用于强化同名角色：R 每 5 张 +10%、SR 每 3 张 +20%、SSR 每 2 张 +30%、UR 每 1 张 +50% 生命/攻击（加算，每级一次，最多 5 级）；伤害 / 护盾 / 回血类技能效果按相同百分比同步提升，禁锢类技能提升时长（最多 2 回合），偷取类技能按说明提升数量（酋长 Lv.5 可偷 5 颗）。强化 5 次后解锁彩色边框；满级后多余的重复卡按 R 20 / SR 60 / SSR 300 / UR 1500 星钻自动分解。</p>
           </div>
         </div>
       </div>
@@ -247,7 +249,7 @@
     <section class="screen" id="screen-roster" data-screen="roster">
       <div class="screen-inner">
         <div class="screen-head">
-          <div><div class="eyebrow"><span class="pulse-dot"></span> CHARACTER ARCHIVE</div><h2 class="screen-title">角色图鉴</h2><p class="screen-sub">15 位斗士，四种稀有度。点击卡牌查看属性、技能、强化进度与单抽概率。</p></div>
+          <div><div class="eyebrow"><span class="pulse-dot"></span> CHARACTER ARCHIVE</div><h2 class="screen-title">角色图鉴</h2><p class="screen-sub">21 位斗士，四种稀有度。点击卡牌查看属性、技能、强化进度与单抽概率。</p></div>
           <div class="roster-progress" id="rosterProgress"></div>
         </div>
         <div class="roster-toolbar">
@@ -274,7 +276,7 @@
         <div class="formation-layout">
           <aside class="panel formation-pool">
             <div class="panel-head">
-              <div><h3>我的角色</h3><p id="poolCount">已拥有 6 / 15</p></div>
+              <div><h3>我的角色</h3><p id="poolCount">已拥有 6 / 21</p></div>
               <span class="pool-selected" id="poolSelected">未选择角色</span>
             </div>
             <div class="filter-tabs small" id="formationFilters">
@@ -402,10 +404,98 @@
         </div>
       </div>
     </section>
+
+    <!-- ===== FRIEND PVP ===== -->
+    <section class="screen" id="screen-pvp" data-screen="pvp">
+      <div class="screen-inner">
+        <div class="screen-head">
+          <div>
+            <div class="eyebrow"><span class="pulse-dot"></span> FRIEND PVP · P2P 好友切磋</div>
+            <h2 class="screen-title">好友联机切磋</h2>
+            <p class="screen-sub">和好友输入同一个房间号即可实时对战：双方各自使用当前编队与强化属性，同时暗选技能与集火目标，双方提交后统一结算。仅限好友之间娱乐切磋，不发放星钻，不计段位与战绩。</p>
+          </div>
+          <div class="pvp-head-badge"><span>P2P 直连</span><b>零服务器</b><small>PeerJS 免费信令 · 房间数据点对点传输</small></div>
+        </div>
+
+        <div id="pvpLobby" class="pvp-lobby">
+          <div class="pvp-grid">
+            <div class="panel pvp-profile-panel">
+              <div class="prep-panel-head">
+                <div><span class="eyebrow">MY LOADOUT</span><h3>我的昵称与出战阵容</h3></div>
+                <button class="btn btn-mini btn-secondary" id="btnPvpEditTeam" type="button"><svg><use href="#i-grid"></use></svg> 去编队调整</button>
+              </div>
+              <label class="pvp-nick-field"><span>联机昵称</span><input id="pvpNick" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="输入昵称"></label>
+              <div class="pvp-team" id="pvpMyTeam"></div>
+              <div class="pvp-warning hidden" id="pvpTeamWarn"></div>
+              <p class="pvp-note">出战阵容取自「编队」页面；强化等级取自本地存档，按你的强化等级直接参与联机战斗（生命、攻击与技能同步生效）。</p>
+            </div>
+            <div class="pvp-connect-col">
+              <div class="panel pvp-create-panel">
+                <div class="pvp-panel-head"><span class="pvp-step">01</span><div><h3>创建房间</h3><small>生成 6 位房号，把房号发给好友即可加入</small></div></div>
+                <button class="btn btn-primary btn-lg pvp-block-btn" id="btnPvpCreate" type="button"><svg><use href="#i-users"></use></svg> 创建房间</button>
+                <div class="pvp-room-wait hidden" id="pvpHostWaiting">
+                  <span>房间号</span>
+                  <div class="pvp-code-row"><b id="pvpRoomCode">------</b><button class="btn btn-mini btn-secondary" id="btnPvpCopy" type="button">复制房号</button></div>
+                  <div class="pvp-status" id="pvpHostStatus">正在创建房间…</div>
+                  <button class="btn btn-mini btn-ghost" id="btnPvpCloseHost" type="button">关闭房间</button>
+                </div>
+                <div class="pvp-status" id="pvpCreateStatus"></div>
+              </div>
+              <div class="panel pvp-join-panel">
+                <div class="pvp-panel-head"><span class="pvp-step">02</span><div><h3>输入房间号加入</h3><small>输入好友发来的 6 位房号</small></div></div>
+                <div class="pvp-join-row">
+                  <input id="pvpJoinCode" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 位房号">
+                  <button class="btn btn-primary btn-lg" id="btnPvpJoin" type="button">加入房间</button>
+                </div>
+                <div class="pvp-status" id="pvpJoinStatus"></div>
+              </div>
+            </div>
+          </div>
+          <div class="rules-strip pvp-rules">
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-users"></use></svg></span><div><b>同一房号 · 好友对战</b><p>一方创建房间得到 6 位房号，另一方输入相同房号加入；连接建立后双方交换昵称、出战 6 人与各自强化等级。</p></div></div>
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-spark"></use></svg></span><div><b>强化属性直接生效</b><p>双方各自使用自己的编队与强化等级（Lv.0–5），生命、攻击与技能效果都会同步生效；联机采用双方对称的减攻下限与排序规则。</p></div></div>
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>同时暗选 · 30 秒倒计时</b><p>每回合双方同时选择技能与集火目标并提交，看不到对方选择；双方都提交（或超时自动普通攻击）后公开指令，并按相同随机种子结算，双方结果一致。</p></div></div>
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>纯切磋 · 无奖励</b><p>不发放星钻与抽卡次数，不计普通 / 段位战绩，不影响抽卡保底与本地存档；返回房间后双方再次准备即可再来一局。</p></div></div>
+          </div>
+        </div>
+
+        <div id="pvpRoom" class="pvp-room hidden">
+          <div class="panel pvp-room-bar">
+            <div class="pvp-room-code"><span>房间号</span><b id="pvpRoomCode2">------</b><button class="btn btn-mini btn-secondary" id="btnPvpCopy2" type="button">复制</button></div>
+            <div class="pvp-room-state"><i class="pvp-dot" id="pvpRoomDot"></i><span id="pvpConnStatus">已连接</span></div>
+            <button class="btn btn-mini btn-ghost" id="btnPvpLeave" type="button"><svg><use href="#i-arrow"></use></svg> 离开房间</button>
+          </div>
+          <div class="pvp-arena">
+            <div class="panel pvp-team-panel me">
+              <div class="pvp-player-head">
+                <div class="pvp-ava-tag me">我</div>
+                <div class="pvp-player-id"><h3 id="pvpMeName">玩家</h3><small>使用自己的编队与强化</small></div>
+                <span class="pvp-ready-badge" id="pvpMeReady">未准备</span>
+              </div>
+              <div class="pvp-team" id="pvpRoomMeTeam"></div>
+            </div>
+            <div class="pvp-vs"><span>VS</span><small>好友切磋</small></div>
+            <div class="panel pvp-team-panel opp">
+              <div class="pvp-player-head">
+                <div class="pvp-ava-tag opp">友</div>
+                <div class="pvp-player-id"><h3 id="pvpOppName">等待好友加入…</h3><small>对方使用自己的编队与强化</small></div>
+                <span class="pvp-ready-badge" id="pvpOppReady">未就位</span>
+              </div>
+              <div class="pvp-team" id="pvpOppTeam"></div>
+            </div>
+          </div>
+          <div class="panel pvp-room-actions">
+            <div class="pvp-room-hint" id="pvpRoomHint">等待双方就位…</div>
+            <button class="btn btn-primary btn-xl" id="btnPvpReady" type="button" disabled>准备开战</button>
+            <p class="pvp-note">双方都准备后由房主投币决定先手并同时进入战斗。每回合各有 30 秒选择技能与集火目标并提交；一方超时则自动提交普通攻击。对局结束返回房间后，双方再次准备即可再来一局。</p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
-    <span>纪堂 2726 · 无限制格斗</span><span class="foot-dot"></span><span>6V6 横版卡牌对战</span><span class="foot-dot"></span><span>本地存档，无需联网</span><span class="foot-dot"></span><span id="appVersion">v1.3.3</span>
+    <span>纪堂 2726 · 无限制格斗</span><span class="foot-dot"></span><span>6V6 横版卡牌对战</span><span class="foot-dot"></span><span>单机离线可玩 · 好友联机需联网</span><span class="foot-dot"></span><span id="appVersion">v1.6.0</span>
   </footer>
 
   <!-- ============ GACHA OVERLAY ============ -->
@@ -521,11 +611,13 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=1.3.3"></script>
-  <script src="js/audio.js?v=1.3.3"></script>
-  <script src="js/store.js?v=1.3.3"></script>
-  <script src="js/fx.js?v=1.3.3"></script>
-  <script src="js/battle.js?v=1.3.3"></script>
-  <script src="js/app.js?v=1.3.3"></script>
+  <script src="js/data.js?v=1.6.0"></script>
+  <script src="js/audio.js?v=1.6.0"></script>
+  <script src="js/store.js?v=1.6.0"></script>
+  <script src="js/fx.js?v=1.6.0"></script>
+  <script src="js/battle.js?v=1.6.0"></script>
+  <script src="js/app.js?v=1.6.0"></script>
+  <script src="js/vendor/peerjs.min.js?v=1.6.0"></script>
+  <script src="js/pvp.js?v=1.6.0"></script>
 </body>
 </html>

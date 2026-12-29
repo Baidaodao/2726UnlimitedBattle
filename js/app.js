@@ -84,10 +84,14 @@
    * 路由与页面切换
    * ============================================================ */
   function go(route, opts) {
-    const routes = ['home', 'gacha', 'roster', 'formation', 'prep', 'raid'];
+    const routes = ['home', 'gacha', 'roster', 'formation', 'prep', 'raid', 'pvp'];
     if (routes.indexOf(route) < 0) route = 'home';
+    // 离开联机页时清理房间与 PeerJS 连接（战斗中不会走到这里）
+    if (state.screen === 'pvp' && route !== 'pvp' && window.JT.Pvp && typeof window.JT.Pvp.onLeaveScreen === 'function') {
+      try { window.JT.Pvp.onLeaveScreen(); } catch (e) { /* noop */ }
+    }
     state.screen = route;
-    // 所有非战斗主界面（大厅 / 抽卡 / 图鉴 / 编队 / 出击 / 讨伐准备）统一使用大厅待机音乐 Born Ready
+    // 所有非战斗主界面（大厅 / 抽卡 / 图鉴 / 编队 / 出击 / 讨伐 / 联机）统一使用大厅待机音乐 Born Ready
     if (window.JT.Audio && typeof window.JT.Audio.playMusic === 'function') window.JT.Audio.playMusic('lobby');
     document.querySelectorAll('.screen').forEach(sec => {
       sec.classList.toggle('active', sec.dataset.screen === route);
@@ -115,6 +119,8 @@
       renderPrep();
     } else if (route === 'raid') {
       renderRaid();
+    } else if (route === 'pvp') {
+      if (window.JT.Pvp && typeof window.JT.Pvp.onEnter === 'function') window.JT.Pvp.onEnter();
     }
   }
 
