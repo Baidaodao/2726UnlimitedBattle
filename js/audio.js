@@ -44,6 +44,7 @@
     if (unlocked) return;
     unlocked = true;
     ensure();
+    tryResumeMusic();
   }
 
   function tone(freq, dur, opt) {
@@ -227,10 +228,168 @@
 
   function isMuted() { return muted; }
 
+  /* ============================================================
+   * 背景音乐机制（music/ 文件夹中的 MP3）
+   *  - lobby：大厅 / 菜单待机音乐 → Born Ready（循环）
+   *  - ai：普通 AI 对决 / 段位 AI 挑战 → Light It Up / Wake 随机播放（循环）
+   *  - raid：巨兽讨伐战 → 登神 (GODS) / Fearless 随机播放（循环）
+   * ============================================================ */
+  const MUSIC_VOLUME = 0.4;
+  const MUSIC_GROUPS = {
+    lobby: {
+      random: false,
+      tracks: [{ title: 'Born Ready', file: 'Zayde Wølf-Born Ready.mp3' }]
+    },
+    ai: {
+      random: true,
+      tracks: [
+        { title: 'Light It Up', file: 'robin hustin-light it up.mp3' },
+        { title: 'Wake', file: 'oao-wake.mp3' }
+      ]
+    },
+    raid: {
+      random: true,
+      tracks: [
+        { title: '登神 (GODS)', file: 'NewJeans - 登神 (GODS).mp3' },
+        { title: 'Fearless', file: 'lost sky-fearless(1).mp3' }
+      ]
+    }
+  };
+  let musicAudio = null;
+  let musicGroup = null;
+  let musicTrack = null;
+  let musicEnabled = true;
+  let musicToken = 0;
+  let musicPending = false;
+
+  function musicUrl(file) {
+    return 'music/' + encodeURIComponent(file);
+  }
+
+  function fadeMusic(audio, from, to, duration, done) {
+    if (!audio) { if (done) done(); return; }
+    const start = performance.now();
+    try { audio.volume = Math.max(0, Math.min(1, from)); } catch (e) { /* noop */ }
+    if (!duration || duration <= 0) {
+      try { audio.volume = Math.max(0, Math.min(1, to)); } catch (e) { /* noop */ }
+      if (done) done();
+      return;
+    }
+    const timer = setInterval(function () {
+      const t = Math.max(0, Math.min(1, (performance.now() - start) / duration));
+      try { audio.volume = Math.max(0, Math.min(1, from + (to - from) * t)); } catch (e) { /* noop */ }
+      if (t >= 1) { clearInterval(timer); if (done) done(); }
+    }, 30);
+  }
+
+  /**
+   * 切换 / 播放指定场景的背景音乐。
+   * @param {'lobby'|'ai'|'raid'} group
+   * @param {boolean} force 为 true 时即使同一组也重新随机选曲（用于每场战斗重新随机 BGM）
+   */
+  function playMusic(group, force) {
+    const cfg = MUSIC_GROUPS[group];
+    if (!cfg) return;
+    if (!force && musicGroup === group && musicAudio) {
+      if (musicEnabled && musicAudio.paused) tryResumeMusic();
+      return;
+    }
+    musicGroup = group;
+    const tracks = cfg.tracks;
+    let idx = 0;
+    if (cfg.random && tracks.length > 1) {
+      idx = Math.floor(Math.random() * tracks.length);
+      if (musicTrack && tracks[idx].file === musicTrack.file) idx = (idx + 1) % tracks.length;
+    }
+    musicTrack = tracks[idx];
+    const token = ++musicToken;
+    const old = musicAudio;
+    if (old) {
+      try { old.pause(); } catch (e) { /* noop */ }
+      try { old.src = ''; } catch (e) { /* noop */ }
+    }
+    const audio = new Audio(musicUrl(musicTrack.file));
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = 0;
+    audio.addEventListener('playing', function () { if (token === musicToken) musicPending = false; });
+    audio.addEventListener('error', function () { if (token === musicToken) musicPending = false; });
+    musicAudio = audio;
+    musicPending = true;
+    if (!musicEnabled) {
+      try { audio.pause(); } catch (e) { /* noop */ }
+      return;
+    }
+    try {
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () { if (token === musicToken) musicPending = false; }).catch(function () { if (token === musicToken) musicPending = true; });
+      } else {
+        musicPending = false;
+      }
+    } catch (e) {
+      musicPending = true;
+    }
+    fadeMusic(audio, 0, MUSIC_VOLUME, 420);
+  }
+
+  function tryResumeMusic() {
+    if (!musicEnabled || !musicAudio || musicGroup === null) return;
+    if (!musicAudio.paused) return;
+    try {
+      const p = musicAudio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () { musicPending = false; }).catch(function () { musicPending = true; });
+      }
+      fadeMusic(musicAudio, musicAudio.volume, MUSIC_VOLUME, 300);
+    } catch (e) { /* noop */ }
+  }
+
+  function stopMusic() {
+    ++musicToken;
+    musicPending = false;
+    if (musicAudio) {
+      try { musicAudio.pause(); } catch (e) { /* noop */ }
+      try { musicAudio.src = ''; } catch (e) { /* noop */ }
+      musicAudio = null;
+    }
+    musicGroup = null;
+    musicTrack = null;
+  }
+
+  function setMusicEnabled(v) {
+    musicEnabled = !!v;
+    if (!musicEnabled) {
+      if (musicAudio) { try { musicAudio.pause(); } catch (e) { /* noop */ } }
+    } else if (!musicAudio && musicGroup) {
+      playMusic(musicGroup, true);
+    } else {
+      tryResumeMusic();
+    }
+  }
+
+  function isMusicEnabled() { return musicEnabled; }
+
+  function getMusicState() {
+    return {
+      enabled: musicEnabled,
+      group: musicGroup,
+      pending: musicPending,
+      track: musicTrack ? { title: musicTrack.title, file: musicTrack.file } : null,
+      paused: musicAudio ? musicAudio.paused : null,
+      currentTime: musicAudio ? musicAudio.currentTime : 0,
+      readyState: musicAudio ? musicAudio.readyState : 0,
+      volume: musicAudio ? musicAudio.volume : 0
+    };
+  }
+
   // 首次任意手势后解锁音频上下文
   window.addEventListener('pointerdown', unlock, { once: true, capture: true });
   window.addEventListener('keydown', unlock, { once: true, capture: true });
 
   window.JT = window.JT || {};
-  window.JT.Audio = { play, setMuted, isMuted, unlock };
+  window.JT.Audio = {
+    play, setMuted, isMuted, unlock,
+    playMusic, stopMusic, setMusicEnabled, isMusicEnabled, getMusicState
+  };
 })();

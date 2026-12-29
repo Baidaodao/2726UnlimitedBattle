@@ -70,6 +70,11 @@
     const use = els.btnSound.querySelector('use');
     if (use) use.setAttribute('href', soundOn ? '#i-volume' : '#i-mute');
     els.btnSound.title = soundOn ? '音效：开启（点击静音）' : '音效：静音（点击开启）';
+    const musicOn = Store.data.settings.music !== false;
+    if (els.btnMusic) {
+      els.btnMusic.classList.toggle('muted', !musicOn);
+      els.btnMusic.title = musicOn ? '背景音乐：开启（点击关闭）' : '背景音乐：关闭（点击开启）';
+    }
     // 侧边/大厅余额同步
     const gb = $('gachaBalance');
     if (gb) gb.textContent = Store.crystals();
@@ -82,6 +87,8 @@
     const routes = ['home', 'gacha', 'roster', 'formation', 'prep', 'raid'];
     if (routes.indexOf(route) < 0) route = 'home';
     state.screen = route;
+    // 所有非战斗主界面（大厅 / 抽卡 / 图鉴 / 编队 / 出击 / 讨伐准备）统一使用大厅待机音乐 Born Ready
+    if (window.JT.Audio && typeof window.JT.Audio.playMusic === 'function') window.JT.Audio.playMusic('lobby');
     document.querySelectorAll('.screen').forEach(sec => {
       sec.classList.toggle('active', sec.dataset.screen === route);
     });
@@ -284,7 +291,7 @@
     } else if (crystals < D.SUMMON_COST.ten) {
       els.gachaHint.textContent = '星钻不足十连，可先单抽，或前往对决获胜赢取 5 抽。';
     } else {
-      els.gachaHint.textContent = '初始 50 抽 · 普通 AI / 段位 AI 胜利再得 5 抽 · 80 抽 SSR 保底、150 抽 UR 保底。';
+      els.gachaHint.textContent = '初始 50 抽 · 普通 AI / 段位 AI 胜利再得 5 抽 · ' + D.PITY.SSR + ' 抽 SSR 保底、' + D.PITY.UR + ' 抽 UR 保底（UR 0.5% / SSR 2%）。';
     }
     renderPity();
     renderRedeem();
@@ -306,12 +313,12 @@
       '</div>' +
       '<div class="pity-grid">' +
         '<div class="pity-item ssr">' +
-          '<div class="pity-top"><span class="pity-tag">SSR 保底 · 80 抽</span><b>' + ssrCur + ' / ' + ssrNeed + '</b></div>' +
+          '<div class="pity-top"><span class="pity-tag">SSR 保底 · ' + ssrNeed + ' 抽</span><b>' + ssrCur + ' / ' + ssrNeed + '</b></div>' +
           '<div class="pity-bar"><i style="width:' + (ssrCur / ssrNeed * 100).toFixed(1) + '%"></i></div>' +
           '<small>再抽 <b>' + ssrLeft + '</b> 次必出 SSR（若提前抽到 SSR 或 UR 则重新计数）</small>' +
         '</div>' +
         '<div class="pity-item ur">' +
-          '<div class="pity-top"><span class="pity-tag">UR 保底 · 150 抽</span><b>' + urCur + ' / ' + urNeed + '</b></div>' +
+          '<div class="pity-top"><span class="pity-tag">UR 保底 · ' + urNeed + ' 抽</span><b>' + urCur + ' / ' + urNeed + '</b></div>' +
           '<div class="pity-bar"><i style="width:' + (urCur / urNeed * 100).toFixed(1) + '%"></i></div>' +
           '<small>再抽 <b>' + urLeft + '</b> 次必出 UR（若提前抽到 UR 则重新计数）</small>' +
         '</div>' +
@@ -321,23 +328,26 @@
   /** 兑换码面板状态 */
   function renderRedeem() {
     if (!els.redeemInput || !els.btnRedeem) return;
-    const redeemed = Store.hasRedeemed('jt2726');
-    els.redeemInput.disabled = redeemed;
-    els.btnRedeem.disabled = redeemed;
-    if (redeemed) {
-      els.redeemInput.value = 'jt2726';
+    // 多个兑换码可分别兑换，输入框不因某个码已兑换而禁用
+    els.redeemInput.disabled = false;
+    els.btnRedeem.disabled = false;
+    const fb = state.redeemFeedback;
+    const redeemedPublic = Store.hasRedeemed('jt2726');
+    const redeemedHidden = Store.hasRedeemed('beiliya');
+    if (fb) {
+      els.redeemMsg.className = 'redeem-msg ' + fb.cls;
+      els.redeemMsg.textContent = fb.text;
+      return;
+    }
+    const redeemedParts = [];
+    if (redeemedPublic) redeemedParts.push('jt2726：+200 抽（20000 星钻）');
+    if (redeemedHidden) redeemedParts.push('隐藏礼包：+1000 抽（100000 星钻）');
+    if (redeemedParts.length) {
       els.redeemMsg.className = 'redeem-msg ok';
-      els.redeemMsg.textContent = '已兑换 jt2726：+200 抽（20000 星钻）已到账，每个存档限兑一次。';
+      els.redeemMsg.textContent = '已兑换 ' + redeemedParts.join('；') + ' 已到账，仍可继续输入其他兑换码。';
     } else {
-      if (els.redeemInput.disabled) els.redeemInput.value = '';
-      const fb = state.redeemFeedback;
-      if (fb) {
-        els.redeemMsg.className = 'redeem-msg ' + fb.cls;
-        els.redeemMsg.textContent = fb.text;
-      } else {
-        els.redeemMsg.className = 'redeem-msg';
-        els.redeemMsg.textContent = '输入兑换码后点击「兑换」或按回车。';
-      }
+      els.redeemMsg.className = 'redeem-msg';
+      els.redeemMsg.textContent = '输入兑换码后点击「兑换」或按回车。';
     }
   }
 
@@ -670,7 +680,7 @@
       let effHtml = '';
       if (has && en.level > 0) {
         const mult = en.mult || 1;
-        const scaleTypes = ['aoe', 'laser', 'firststrike', 'shield', 'heal', 'selfshield'];
+        const scaleTypes = ['aoe', 'laser', 'firststrike', 'shield', 'heal', 'selfshield', 'snipe'];
         if (scaleTypes.indexOf(c.skill.type) >= 0) {
           const effVal = Math.max(1, Math.round(c.skill.value * mult));
           effHtml = '<div class="cm-skill-eff">强化后效果：<b>' + effVal + '</b>（基础 ' + c.skill.value + ' × 强化倍率 ' + mult.toFixed(2) + '）</div>';
@@ -678,6 +688,9 @@
           const extra = Math.floor(((mult - 1) * 100 + 1e-6) / 50);
           const turns = Math.max(1, Math.min(2, 1 + extra));
           effHtml = '<div class="cm-skill-eff">强化后禁锢时长：<b>' + turns + ' 回合</b>（基础 1 回合，最多 2 回合）</div>';
+        } else if (c.skill.type === 'steal') {
+          const take = Math.min(5, Math.max(2, Math.round(2 + en.level * 0.6)));
+          effHtml = '<div class="cm-skill-eff">强化后偷取数量：<b>' + take + ' 颗源石</b>（敌方下回合起始源石 -' + take + '）</div>';
         }
       }
       return '<div class="cm-skill"><span class="cm-skill-label">' + icon('spark') + ' 特殊技能 · 消耗 ' + D.RULES.SKILL_COST + ' 源石</span><h3>' + esc(c.skill.name) + '</h3><p>' + esc(c.skill.desc) + '</p>' + effHtml + '</div>';
@@ -687,7 +700,7 @@
           '<div class="cm-enhance-head"><span class="cm-enhance-title">' + icon('spark') + ' 角色强化</span><b class="cm-enhance-lv">Lv.' + en.level + ' <i>/ 5</i></b></div>' +
           '<div class="cm-pips">' + pips + '</div>' +
           '<div class="cm-enhance-info">' + (en.maxed
-            ? '已满强化：生命与攻击 +' + bonusPct + '%，<b>彩色边框已解锁</b>；技能效果同步强化（伤害 / 护盾 / 回血 +' + bonusPct + '%，禁锢最长 2 回合）。之后抽到的重复卡会自动分解为星钻。'
+            ? '已满强化：生命与攻击 +' + bonusPct + '%，<b>彩色边框已解锁</b>；伤害 / 护盾 / 回血类技能同步 +' + bonusPct + '%，禁锢最长 2 回合，偷取类技能按说明提升数量。之后抽到的重复卡会自动分解为星钻。'
             : '每 <b>' + en.need + '</b> 张重复卡强化 1 次，每次提升 <b>+' + en.pct + '%</b> 生命 / 攻击，最多 5 次；伤害 / 护盾 / 回血类技能同步提升相同百分比，禁锢类技能提升时长（最多 2 回合）。当前重复卡进度 <b>' + en.progress + ' / ' + en.need + '</b>（已拥有 ' + count + ' 张），满 5 次解锁彩色边框。') +
           '</div>' +
         '</div>'
@@ -1412,7 +1425,12 @@
         toast(msg, 'warn');
       }
     });
-    if (!ok) toast('无法开始巨兽讨伐战，请检查我的队伍是否为 6 人', 'warn');
+    if (!ok) {
+      toast('无法开始巨兽讨伐战，请检查我的队伍是否为 6 人', 'warn');
+      return;
+    }
+    // 讨伐战音乐：登神 (GODS) / Fearless 随机播放（每场重新随机）
+    if (Audio.playMusic) Audio.playMusic('raid', true);
   }
 
   function onRaidStart() {
@@ -1458,7 +1476,12 @@
         toast(msg, 'warn');
       }
     });
-    if (!ok) toast('无法开始对决，请检查编队是否满 6 人', 'warn');
+    if (!ok) {
+      toast('无法开始对决，请检查编队是否满 6 人', 'warn');
+      return;
+    }
+    // 与 AI 战斗音乐：Light It Up / Wake 随机播放（普通 AI 与段位 AI 通用，每场重新随机）
+    if (Audio.playMusic) Audio.playMusic('ai', true);
   }
 
   function prepareReturn(mode) {
@@ -1502,6 +1525,15 @@
       if (on) Audio.play('click');
       toast(on ? '音效已开启' : '音效已静音', 'info');
     });
+    if (els.btnMusic) {
+      els.btnMusic.addEventListener('click', function () {
+        const on = Store.toggleMusic();
+        Audio.setMusicEnabled(on);
+        refreshHeader();
+        if (on) Audio.play('click');
+        toast(on ? '背景音乐已开启' : '背景音乐已关闭', 'info');
+      });
+    }
     els.btnReset.addEventListener('click', function () {
       Audio.play('click');
       openResetConfirm();
@@ -1531,7 +1563,7 @@
     });
     els.redeemInput.addEventListener('input', function () {
       state.redeemFeedback = null;
-      if (els.redeemMsg && !Store.hasRedeemed('jt2726')) {
+      if (els.redeemMsg) {
         els.redeemMsg.className = 'redeem-msg';
         els.redeemMsg.textContent = '输入兑换码后点击「兑换」或按回车。';
       }
@@ -1675,6 +1707,7 @@
     els.crystalNum = $('crystalNum');
     els.crystalChip = $('currencyChip');
     els.btnSound = $('btnSound');
+    els.btnMusic = $('btnMusic');
     els.btnReset = $('btnReset');
 
     els.heroVisual = $('heroVisual');
@@ -1769,6 +1802,7 @@
   function init() {
     cacheEls();
     Audio.setMuted(!Store.data.settings.sound);
+    if (Audio.setMusicEnabled) Audio.setMusicEnabled(Store.data.settings.music !== false);
     buildHeroDots();
     syncFormation();
     bindEvents();

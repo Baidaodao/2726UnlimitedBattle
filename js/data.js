@@ -12,17 +12,24 @@
   const CHARS = [
     {
       id: 'beiliya', name: '贝利亚', rarity: 'UR', title: '神临降世', role: '全体裁决',
-      hp: 2000, atk: 500, spd: 108, img: IMG + 'beiliya.jpg',
+      hp: 2000, atk: 800, spd: 108, img: IMG + 'beiliya.jpg',
       c1: '#ff6a3d', c2: '#ffd166', glow: 'rgba(255,106,61,.58)',
       quote: '当那双眼睛亮起，战场只剩神谕。',
       skill: { name: '神临', type: 'aoe', value: 300, theme: 'shenlin', short: '全体 300 伤害', desc: '对敌方全体造成 300 点伤害。' }
+    },
+    {
+      id: 'astaroth', name: '阿斯塔罗斯', rarity: 'UR', title: '超光速圣箭', role: '单体狙杀',
+      hp: 3000, atk: 600, spd: 114, img: IMG + 'astaroth.jpg',
+      c1: '#ffe08a', c2: '#8fe8ff', glow: 'rgba(255,224,138,.55)',
+      quote: '光抵达之前，胜负早已写好。',
+      skill: { name: '超光速圣箭', type: 'snipe', value: 1000, theme: 'snipe', short: '指定单体 1000', desc: '对敌方指定单体造成 1000 点伤害（优先攻击集火目标；未标记时攻击敌方最靠前排中血量最低者）。' }
     },
     {
       id: 'laobai', name: '老白', rarity: 'SSR', title: '执棋者', role: '禁锢控制',
       hp: 1500, atk: 300, spd: 118, img: IMG + 'laobai.jpg',
       c1: '#f6e7b4', c2: '#b9c8ff', glow: 'rgba(246,231,180,.46)',
       quote: '黑白之间，落子无声。',
-      skill: { name: '天道意志', type: 'stun', value: 1, theme: 'tiandao', short: '随机禁锢 1 回合（强化最长 2 回合）', desc: '随机禁锢 1 名敌方角色，使其 1 回合无法行动；随角色强化提升禁锢时长，最多不超过 2 回合。' }
+      skill: { name: '天道意志', type: 'stun', value: 1, theme: 'tiandao', short: '禁锢敌方 1 名下回合无法行动', desc: '随机禁锢 1 名敌方角色，使其下回合无法行动；随角色强化提升禁锢时长，最多不超过 2 回合。' }
     },
     {
       id: 'xizi', name: '戏子', rarity: 'SSR', title: '帷幕守护', role: '群体护盾',
@@ -36,7 +43,14 @@
       hp: 3000, atk: 100, spd: 96, img: IMG + 'qiuzhang.jpg',
       c1: '#d7b06a', c2: '#7ed6a5', glow: 'rgba(215,176,106,.45)',
       quote: '你的源石，现在归部落了。',
-      skill: { name: '我偷', type: 'steal', value: 2, theme: 'steal', short: '偷取 2 源石', desc: '偷取敌方 2 颗源石并转移给我方；敌方不足 2 颗时全部偷取。' }
+      skill: { name: '我偷', type: 'steal', value: 2, theme: 'steal', short: '偷取源石 · 敌方下回合 -2', desc: '偷取敌方 2 颗源石并转移给我方，同时使敌方下回合起始源石数量 -2；偷取数量随强化提升（Lv.0 2 / Lv.1 3 / Lv.2 3 / Lv.3 4 / Lv.4 4 / Lv.5 5 颗，最高级使敌方下回合 -5）。当前回合敌方源石不被直接扣除。' }
+    },
+    {
+      id: 'mijindu', name: '迷津渡', rarity: 'SSR', title: '渡心者', role: '心灵控制',
+      hp: 1800, atk: 300, spd: 109, img: IMG + 'mijindu.jpg',
+      c1: '#b07bff', c2: '#5fe0ff', glow: 'rgba(176,123,255,.5)',
+      quote: '迷途的人，把心交给我就好。',
+      skill: { name: '心灵', type: 'control', value: 1, theme: 'mind', short: '控制 1 名敌人下回合', desc: '随机控制 1 名敌方角色，使其下回合（下一次行动）为我方所用：该次行动会攻击其原队友；巨兽免疫控制。' }
     },
     {
       id: 'nanfeng', name: '南风', rarity: 'SR', title: '白风充能', role: '源石充能',
@@ -88,6 +102,20 @@
       skill: { name: '摸鱼', type: 'selfshield', value: 200, theme: 'moyu', short: '自身护盾 200', desc: '为自身附加 1 层可抵抗 200 点伤害的护盾（可叠加）。' }
     },
     {
+      id: 'yu', name: '鱼', rarity: 'SR', title: '强化教官', role: '攻击增益',
+      hp: 1300, atk: 150, spd: 107, img: IMG + 'yu.jpg',
+      c1: '#7fe9ff', c2: '#ffe27a', glow: 'rgba(127,233,255,.48)',
+      quote: '别怕，只是让你变得更强一点。',
+      skill: { name: '你被强化了', type: 'atkup', value: 200, theme: 'atkup', short: '本队攻击 +200', desc: '使我方本队所有存活角色攻击力提高 200（持续整场，可叠加；对普通攻击与依赖攻击力的效果生效）。' }
+    },
+    {
+      id: 'meihelong', name: '美颌龙', rarity: 'SR', title: '隐秘猎手', role: '隐身规避',
+      hp: 1000, atk: 250, spd: 113, img: IMG + 'meihelong.jpg',
+      c1: '#8ff0c4', c2: '#4b7bff', glow: 'rgba(143,240,196,.48)',
+      quote: '等你看见我的时候，已经晚了。',
+      skill: { name: '隐身', type: 'stealth', value: 1, theme: 'stealth', short: '下回合敌方无法攻击自己', desc: '进入隐身状态：下回合敌方无法以普通攻击、单体技能或群体技能锁定/命中自己。' }
+    },
+    {
       id: 'zhugan', name: '猪肝', rarity: 'R', title: '夕阳旅人', role: '均衡',
       hp: 800, atk: 100, spd: 100, img: IMG + 'zhugan.jpg',
       c1: '#ffb15c', c2: '#ffe0a3', glow: 'rgba(255,177,92,.38)',
@@ -114,6 +142,20 @@
       c1: '#c9c9c9', c2: '#8a8a8a', glow: 'rgba(201,201,201,.32)',
       quote: '我老了，但还能再挡一会儿。',
       skill: null
+    },
+    {
+      id: 'zhuzhuxia', name: '猪猪侠', rarity: 'R', title: '超星萌侠', role: '活力',
+      hp: 800, atk: 120, spd: 102, img: IMG + 'zhuzhuxia.jpg',
+      c1: '#ff9fc4', c2: '#ffe27a', glow: 'rgba(255,159,196,.4)',
+      quote: '看我的超级棒棒糖！',
+      skill: null
+    },
+    {
+      id: 'ggbao', name: 'GG爆', rarity: 'R', title: '爆破新星', role: '爆发',
+      hp: 750, atk: 110, spd: 104, img: IMG + 'ggbao.jpg',
+      c1: '#ffb35c', c2: '#ff6a5c', glow: 'rgba(255,179,92,.4)',
+      quote: 'Boom！这一发可别眨眼。',
+      skill: null
     }
   ];
 
@@ -122,7 +164,7 @@
 
   const TIER_ORDER = { UR: 0, SSR: 1, SR: 2, R: 3 };
   const TIERS = ['UR', 'SSR', 'SR', 'R'];
-  const TIER_RATES = { UR: 0.1, SSR: 1.0, SR: 10.0, R: 88.9 };
+  const TIER_RATES = { UR: 0.5, SSR: 2.0, SR: 10.0, R: 87.5 };
   const TIER_COUNTS = { UR: 0, SSR: 0, SR: 0, R: 0 };
   CHARS.forEach(c => { TIER_COUNTS[c.rarity] += 1; });
   CHARS.forEach(c => { c.rate = TIER_RATES[c.rarity] / TIER_COUNTS[c.rarity]; });
@@ -145,12 +187,13 @@
   };
   const ENHANCE_MAX_LEVEL = 5;
 
-  /** 抽卡保底：SSR 80 抽、UR 150 抽；抽到对应品质清空计数 */
-  const PITY = { SSR: 80, UR: 150 };
+  /** 抽卡保底：SSR 70 抽、UR 160 抽；抽到对应品质清空计数 */
+  const PITY = { SSR: 70, UR: 160 };
 
-  /** 兑换码（每个存档每个码限一次；1 抽 = 100 星钻） */
+  /** 兑换码（每个存档每个码限一次；1 抽 = 100 星钻；beiliya 为隐藏兑换码，不在界面提示中公开） */
   const REDEEM_CODES = {
-    jt2726: { diamonds: 20000, pulls: 200, label: '200 抽' }
+    jt2726: { diamonds: 20000, pulls: 200, label: '200 抽' },
+    beiliya: { diamonds: 100000, pulls: 1000, label: '1000 抽', hidden: true }
   };
 
   /**
@@ -277,7 +320,7 @@
     { name: '苍穹', en: 'ZENITH', glyph: '穹', need: null, c1: '#a6ecff', c2: '#ffd36e', desc: '立于星界之巅的传说' }
   ];
 
-  const FEATURED = ['beiliya', 'laobai', 'xizi', 'ty', 'nanfeng', 'qiuzhang', 'xiaogui', 'baixiaoke', 'modemingcheng', 'moyushuijiao', 'c450'];
+  const FEATURED = ['beiliya', 'astaroth', 'laobai', 'mijindu', 'xizi', 'ty', 'nanfeng', 'qiuzhang', 'xiaogui', 'baixiaoke', 'modemingcheng', 'moyushuijiao', 'yu', 'meihelong', 'c450'];
 
   const AI_NAMES = [
     '星海棋手', '无相旅人', '赤月猎手', '黄昏棋士', '量子幽灵', '命运赌徒',
@@ -323,7 +366,7 @@
     return a;
   }
 
-  /** 普通单抽：UR 0.1% / SSR 1% / SR 10% / R 88.9% */
+  /** 普通单抽：UR 0.5% / SSR 2% / SR 10% / R 87.5% */
   function rollTierBase() {
     const r = random() * 100;
     if (r < TIER_RATES.UR) return 'UR';
@@ -332,7 +375,7 @@
     return 'R';
   }
 
-  /** 十连保底（前 9 抽无 SR+ 时）：UR 0.1% / SSR 1.0% / SR 98.9% */
+  /** 十连保底（前 9 抽无 SR+ 时）：UR 0.5% / SSR 2.0% / SR 97.5% */
   function rollTierGuaranteed() {
     const r = random() * 100;
     if (r < TIER_RATES.UR) return 'UR';
@@ -396,7 +439,7 @@
 
   /**
    * 随机生成一个 AI 对手：6 名不重复角色 + 随机站位。
-   * mode = 'normal'：从全部 15 名角色中随机（可能含 R 卡），无强化。
+   * mode = 'normal'：从全部 21 名角色中随机（可能含 R 卡），无强化。
    * mode = 'ranked'：仅从 SR / SSR / UR 中随机（绝不使用 R 卡）；角色强化等级随段位提高（Lv.0 ~ Lv.5），
    *   每级提升百分比同样按稀有度规则（SR +20% / SSR +30% / UR +50%），生命、攻击与技能效果同步提升。
    */

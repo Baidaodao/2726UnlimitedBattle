@@ -67,7 +67,9 @@
   }
 
   function aliveEnemiesOf(S, side) {
-    return aliveOf(S, side === 'ally' ? 'enemy' : 'ally');
+    const list = aliveOf(S, side === 'ally' ? 'enemy' : 'ally');
+    // 隐身状态下的角色无法被敌方锁定或命中（含单体与群体技能）
+    return list.filter(u => !isStealthed(S, u));
   }
 
   /** 是否为玩家亲自指挥的角色：讨伐战 36 人联军中只有玩家自己的 6 人队伍（team = 0）可手动操作 */
@@ -83,6 +85,28 @@
   /** 与 u 同队且存活的角色列表（用于治疗 / 护盾 / 增益等只对本队生效的技能） */
   function teamAlliesOf(S, u) {
     return aliveOf(S, u.side).filter(x => sameTeam(x, u));
+  }
+
+  /** 隐身：美颌龙施放后，下回合（stealthRound === 当前回合）无法被敌方攻击或技能锁定/命中 */
+  function isStealthed(S, u) {
+    return !!(S && u && u.alive && u.stealthRound && S.round === u.stealthRound);
+  }
+
+  /** 酋长「我偷」偷取数量：基础 2 颗；随强化提升，Lv.5 满级为 5 颗（Lv0 2 / Lv1 3 / Lv2 3 / Lv3 4 / Lv4 4 / Lv5 5） */
+  function stealAmount(u) {
+    const lv = Math.max(0, Math.min(D.ENHANCE_MAX_LEVEL, (u && u.level) || 0));
+    return Math.min(5, Math.max(2, Math.round(2 + lv * 0.6)));
+  }
+
+  /** 是否可被「心灵」控制：存活、未被控制、且不免疫控制（巨兽免疫） */
+  function canControlTarget(t) {
+    return !!t && t.alive && !t.immuneControl && !(t.controlledTurns > 0);
+  }
+
+  /** 当前每回合的基础起始源石（受上回合酋长偷取影响，可能低于 8） */
+  function baseSources(S) {
+    if (S && S.roundBase) return S.roundBase;
+    return { ally: RU.BASE_SOURCES, enemy: RU.BASE_SOURCES };
   }
 
   /** 减攻下限：我方角色最低降至 100（基础攻击低于 100 者保持原攻击），敌方普通角色最低 0；巨兽免疫减攻 */
@@ -102,7 +126,7 @@
     return m > 0 ? m : 1;
   }
 
-  /** 强化后的技能数值：伤害 / 护盾 / 回血按角色强化倍率同比提升；禁锢每累计 +50% 提升 1 回合，最多 2 回合；其余技能不变 */
+  /** 强化后的技能数值：伤害 / 护盾 / 回血按角色强化倍率同比提升；禁锢每累计 +50% 提升 1 回合，最多 2 回合；酋长偷取随等级 2→5；其余技能不变 */
   function effectiveSkillValue(u, sk) {
     if (!sk) return 0;
     const base = sk.value || 0;
@@ -111,7 +135,8 @@
       const extra = Math.floor(((mult - 1) * 100 + 1e-6) / 50);
       return Math.max(1, Math.min(2, (base || 1) + extra));
     }
-    const scaleTypes = ['aoe', 'laser', 'firststrike', 'shield', 'heal', 'selfshield', 'boss_final', 'boss_flame', 'boss_star'];
+    if (sk.type === 'steal') return stealAmount(u);
+    const scaleTypes = ['aoe', 'laser', 'firststrike', 'shield', 'heal', 'selfshield', 'snipe', 'boss_final', 'boss_flame', 'boss_star'];
     if (scaleTypes.indexOf(sk.type) >= 0) {
       return Math.max(1, Math.round(base * mult));
     }
@@ -203,6 +228,15 @@
     if (sk.type === 'stun') {
       return S.units.some(x => x.side !== u.side && x.alive && x.stun <= 0 && !x.immuneStun);
     }
+    if (sk.type === 'control') {
+      return S.units.some(x => x.side !== u.side && canControlTarget(x));
+    }
+    if (sk.type === 'snipe') {
+      return !!frontTarget(S, u.side === 'ally' ? 'enemy' : 'ally');
+    }
+    if (sk.type === 'atkup') {
+      return teamAlliesOf(S, u).length > 0;
+    }
     return true;
   }
 
@@ -215,12 +249,20 @@
       return '敌方攻击已归零';
     }
     if (u && u.char.skill && u.char.skill.type === 'stun') return '巨兽免疫禁锢';
+    if (u && u.char.skill && u.char.skill.type === 'control') {
+      const foes = S ? S.units.filter(x => x.side !== u.side && x.alive) : [];
+      if (foes.length && foes.every(x => x.immuneControl)) return '巨兽免疫控制';
+      return '当前没有可控制的敌方角色';
+    }
+    if (u && u.char.skill && u.char.skill.type === 'snipe') return '敌方没有可攻击目标';
+    if (u && u.char.skill && u.char.skill.type === 'atkup') return '本队没有可增益角色';
     return '当前无法施放';
   }
 
   /** 普通攻击默认目标：最靠前排（col 最小）中当前血量最低者 */
   function frontTarget(S, targetSide) {
-    const list = aliveOf(S, targetSide);
+    // 隐身角色不会被选为目标（包括普通攻击与单体技能）
+    const list = aliveOf(S, targetSide).filter(u => !isStealthed(S, u));
     if (!list.length) return null;
     const minCol = Math.min.apply(null, list.map(u => u.col));
     const colList = list.filter(u => u.col === minCol);
@@ -232,9 +274,29 @@
     const targetSide = u.side === 'ally' ? 'enemy' : 'ally';
     if (u.side === 'ally' && S.focusUid) {
       const f = S.byUid[S.focusUid];
-      if (f && f.side === 'enemy' && f.alive) return f;
+      if (f && f.side === 'enemy' && f.alive && !isStealthed(S, f)) return f;
     }
     return frontTarget(S, targetSide);
+  }
+
+  /** 指定单体目标：优先集火目标（且未被隐身规避），否则最靠前排血量最低者 */
+  function chooseDesignatedTarget(S, u) {
+    const targetSide = u.side === 'ally' ? 'enemy' : 'ally';
+    if (u.side === 'ally' && S.focusUid) {
+      const f = S.byUid[S.focusUid];
+      if (f && f.side === 'enemy' && f.alive && !isStealthed(S, f)) return f;
+    }
+    return frontTarget(S, targetSide);
+  }
+
+  /** 被心灵控制的角色下一次行动的目标：攻击其原队友（排除自己与隐身单位） */
+  function controlledTarget(S, u) {
+    const list = aliveOf(S, u.side).filter(x => x !== u && !isStealthed(S, x));
+    if (!list.length) return null;
+    const minCol = Math.min.apply(null, list.map(x => x.col));
+    const colList = list.filter(x => x.col === minCol);
+    colList.sort((a, b) => a.hp - b.hp || a.slot - b.slot);
+    return colList[0];
   }
 
   /* ============================================================
@@ -282,18 +344,23 @@
       } else if (sk.type === 'stun') {
         const canStun = allUnits.some(x => x.side !== u.side && x.alive && x.stun <= 0 && !x.immuneStun);
         if (!canStun) { valid = false; reason = 'no-stun-target'; break; }
+      } else if (sk.type === 'control') {
+        const canControl = allUnits.some(x => x.side !== u.side && canControlTarget(x));
+        if (!canControl) {
+          valid = false;
+          const foesAll = allUnits.filter(x => x.side !== u.side && x.alive);
+          reason = (foesAll.length && foesAll.every(x => x.immuneControl)) ? 'control-immune' : 'no-control-target';
+          break;
+        }
       }
       if (sk.type === 'charge') {
         // 南风「扣6」：消耗 2、额外凝聚 4，净增 2（上限 10）。
         // 这样“增加 2 颗”按净效果生效，避免消耗 2 又获得 2 导致技能毫无收益。
         own = Math.min(RU.SOURCE_CAP, own - RU.SKILL_COST + 4);
       } else if (sk.type === 'steal') {
-        if (enemy <= 0) { valid = false; reason = 'no-enemy-source'; break; }
-        own -= RU.SKILL_COST;
-        const take = Math.min(RU.SKILL_COST, enemy, RU.SOURCE_CAP - own);
-        if (take <= 0) { valid = false; reason = 'enemy-cap'; break; }
-        enemy -= take;
-        own += take;
+        // 酋长「我偷」：自身获得偷取的源石（上限 10），敌方当前回合源石不变；结算时使敌方下回合起始源石 -N
+        const take = stealAmount(u);
+        own = Math.min(RU.SOURCE_CAP, own - RU.SKILL_COST + take);
         stolenTotal += take;
       } else {
         own -= RU.SKILL_COST;
@@ -306,18 +373,16 @@
     opts = opts || {};
     const allowed = opts.units ? new Set(opts.units) : null;
 
-    // 巨兽讨伐战：Boss 只按冷却释放专属技能，不参与常规技能规划
+    // 巨兽讨伐战：Boss 只按冷却释放专属技能，不参与常规技能规划、不消耗源石（即使源石被酋长偷取也能正常施放）
     if (S.isRaid && side === 'enemy') {
       const boss = S.units.find(u => u.side === 'enemy' && u.alive && u.char.isBoss);
-      if (boss && boss.skillCooldown <= 0 && ownStart >= RU.SKILL_COST) {
-        const test = simulatePlan([boss.uid], S.byUid, ownStart, enemyStart);
-        if (test.valid) return { order: [boss.uid], sim: test };
-      }
-      return { order: [], sim: simulatePlan([], S.byUid, ownStart, enemyStart) };
+      const empty = simulatePlan([], S.byUid, ownStart, enemyStart);
+      if (boss && boss.skillCooldown <= 0) return { order: [boss.uid], sim: empty };
+      return { order: [], sim: empty };
     }
 
     const mine = aliveOf(S, side).filter(u => !allowed || allowed.has(u.uid));
-    const foes = aliveOf(S, side === 'ally' ? 'enemy' : 'ally');
+    const foes = aliveOf(S, side === 'ally' ? 'enemy' : 'ally').filter(f => !isStealthed(S, f));
 
     // 评估每个常规技能的战术价值，越靠前优先级越高
     const regular = [];
@@ -350,6 +415,18 @@
       } else if (sk.type === 'selfshield') {
         useful = u.shield < 400;
         prio = 68;
+      } else if (sk.type === 'snipe') {
+        useful = foes.length > 0;
+        prio = 96;
+      } else if (sk.type === 'control') {
+        useful = foes.some(f => canControlTarget(f));
+        prio = 70;
+      } else if (sk.type === 'atkup') {
+        useful = mine.length > 0;
+        prio = 74;
+      } else if (sk.type === 'stealth') {
+        useful = u.stealthRound !== S.round + 1;
+        prio = 67;
       }
       if (useful) regular.push({ uid: u.uid, prio });
     });
@@ -368,10 +445,10 @@
       if (test.valid) plan.push(uid);
     });
 
-    // 酋长：敌方至少有 2 颗源石时，偷取 2 颗正好抵消自身消耗，并削减对手预算
-    if (chief && plan.indexOf(chief.uid) < 0 && ownStart >= RU.SKILL_COST && enemyStart >= RU.SKILL_COST) {
+    // 酋长：偷取源石补充本队并让敌方下回合起始源石减少（只要本队有 2 颗即可施放）
+    if (chief && plan.indexOf(chief.uid) < 0 && ownStart >= RU.SKILL_COST) {
       const test = simulatePlan(plan.concat(chief.uid), S.byUid, ownStart, enemyStart);
-      if (test.valid && test.stolenTotal >= RU.SKILL_COST) plan.push(chief.uid);
+      if (test.valid) plan.push(chief.uid);
     }
 
     // 南风：只有在她多提供的 2 颗源石能让队伍多放一个常规技能时才值得放弃普攻
@@ -399,6 +476,8 @@
     if (reason === 'no-attack') return '敌方攻击力已降至下限，无需再施放「魅惑」';
     if (reason === 'weaken-immune') return '巨兽免疫减攻，无法对巨兽施放「魅惑」';
     if (reason === 'no-stun-target') return '巨兽免疫禁锢，无需施放「天道意志」';
+    if (reason === 'control-immune') return '巨兽免疫控制，无法施放「心灵」';
+    if (reason === 'no-control-target') return '当前没有可控制的敌方角色';
     if (reason === 'no-skill') return '该角色没有特殊技能';
     return '当前无法选择该技能';
   }
@@ -425,7 +504,8 @@
     let allySrc = S.sources.ally;
     let enemySrc = S.sources.enemy;
     if (S.phase === 'command') {
-      const sim = simulatePlan(S.allyPlan, S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+      const bs = baseSources(S);
+      const sim = simulatePlan(S.allyPlan, S.byUid, bs.ally, bs.enemy);
       allySrc = sim.own;
       enemySrc = sim.enemy;
     }
@@ -484,6 +564,8 @@
     el.classList.toggle('no-skill', !u.char.skill);
     el.classList.toggle('stunned', u.stun > 0 && u.alive);
     el.classList.toggle('burning', u.burnTurns > 0 && u.alive);
+    el.classList.toggle('stealthed', isStealthed(S, u));
+    el.classList.toggle('controlled', u.controlledTurns > 0 && u.alive);
     el.classList.toggle('ai-mate', isRaidMate);
     if (u.hpFill) u.hpFill.style.width = hpPct + '%';
     if (u.shieldFill) {
@@ -501,6 +583,13 @@
       u.atkTag.classList.toggle('show', down > 0 && u.alive);
       if (u.atkTagNum) u.atkTagNum.textContent = down;
     }
+    if (u.atkUpTag) {
+      const up = Math.max(0, u.atk - (u.baseAtk || u.atk));
+      u.atkUpTag.classList.toggle('show', up > 0 && u.alive);
+      if (u.atkUpNum) u.atkUpNum.textContent = up;
+    }
+    if (u.mindTag) u.mindTag.classList.toggle('show', u.controlledTurns > 0 && u.alive);
+    if (u.stealthTag) u.stealthTag.classList.toggle('show', isStealthed(S, u));
     if (u.burnTag) {
       const burning = u.burnTurns > 0 && u.alive;
       u.burnTag.classList.toggle('show', burning);
@@ -518,11 +607,15 @@
   function chipSkillStatus(u) {
     const t = u.char.skill.type;
     if (t === 'charge') return '技能 · 净增2';
-    if (t === 'steal') return '技能 · 偷取2';
+    if (t === 'steal') return '技能 · 偷取' + stealAmount(u);
     if (t === 'firststrike') return '技能 · 先手';
     if (t === 'heal') return '技能 · 治疗';
     if (t === 'weaken') return '技能 · 削弱';
     if (t === 'selfshield') return '技能 · 护盾';
+    if (t === 'snipe') return '技能 · 指定单体';
+    if (t === 'control') return '技能 · 心灵控制';
+    if (t === 'atkup') return '技能 · 全队加攻';
+    if (t === 'stealth') return '技能 · 隐身';
     return '技能 · 消耗2';
   }
 
@@ -534,6 +627,7 @@
       let cls = '';
       if (S.phase === 'command') {
         if (!u.alive) { status = '已阵亡'; cls = 'dead'; }
+        else if (u.controlledTurns > 0 && u.controlledSide && u.controlledSide !== u.side) { status = '心灵控制中 · 下回合攻击队友'; cls = 'stunned'; }
         else if (u.stun > 0) { status = '禁锢 · 无法行动'; cls = 'stunned'; }
         else if (!u.char.skill) { status = '无特殊技能'; cls = 'noskill'; }
         else if (!skillAvailable(S, u)) { status = skillUnavailableText(u, S); cls = 'noskill'; }
@@ -554,7 +648,8 @@
         else if (S.allyPlan.indexOf(u.uid) >= 0) { status = chipSkillStatus(u); cls = 'selected'; }
       }
       const lockedMate = false;
-      const disabled = (S.phase !== 'command' || !skillAvailable(S, u)) ? ' disabled' : '';
+      const controlled = !!(u.controlledTurns > 0 && u.controlledSide && u.controlledSide !== u.side);
+      const disabled = (S.phase !== 'command' || controlled || !skillAvailable(S, u)) ? ' disabled' : '';
       const cost = u.char.skill
         ? '<span class="chip-cost"><svg><use href="#i-crystal"></use></svg>2</span>'
         : '<span class="chip-cost chip-cost-none">—</span>';
@@ -777,14 +872,15 @@
       level: enh.level || 0, maxed: !!enh.maxed, mult,
       shield: 0, stun: 0, alive: true, acted: false, queued: false,
       dealt: 0, healed: 0, kills: 0,
-      immuneStun: isBoss, immuneWeaken: isBoss,
+      immuneStun: isBoss, immuneWeaken: isBoss, immuneControl: isBoss,
       skillCooldown: bossCfg ? bossCfg.firstRound : 0,
       skillCooldownMax: bossCfg ? bossCfg.cooldown : 0,
       burnTurns: 0, burnValue: 0, burnFrom: null,
+      stealthRound: 0, controlledTurns: 0, controlledSide: null,
       raidMain: false,
       el: null, bodyEl: null, idleEl: null, avatarWrap: null,
       hpFill: null, shieldFill: null, hpText: null, shieldTag: null, shieldNum: null, stunTag: null,
-      atkTag: null, atkTagNum: null, anchor: null,
+      atkTag: null, atkTagNum: null, atkUpTag: null, atkUpNum: null, mindTag: null, stealthTag: null, anchor: null,
       orderTag: null, burnTag: null, burnNum: null, burnTurnEl: null, cdTag: null
     };
   }
@@ -904,6 +1000,9 @@
             '<div class="unit-focus-tag"><span>集火</span></div>' +
             '<div class="unit-stun-tag"><svg><use href="#i-lock"></use></svg><span>禁锢</span></div>' +
             '<div class="unit-atk-tag"><span>攻 -<i class="atk-down-num">0</i></span></div>' +
+            '<div class="unit-atk-up-tag"><span>攻 +<i class="atk-up-num">0</i></span></div>' +
+            '<div class="unit-mind-tag"><span>心灵控制</span></div>' +
+            '<div class="unit-stealth-tag"><span>隐身</span></div>' +
             '<div class="unit-shield-tag"><svg><use href="#i-shield"></use></svg><span class="shield-num">0</span></div>' +
             (isPlayer && !multi ? '<div class="unit-cast-hint"><span>' + hintName + '</span>' + (hintCost ? '<em>' + hintCost + '</em>' : '') + '</div>' : '') +
           '</div>' +
@@ -926,6 +1025,10 @@
       u.stunTag = u.el.querySelector('.unit-stun-tag');
       u.atkTag = u.el.querySelector('.unit-atk-tag');
       u.atkTagNum = u.el.querySelector('.atk-down-num');
+      u.atkUpTag = u.el.querySelector('.unit-atk-up-tag');
+      u.atkUpNum = u.el.querySelector('.atk-up-num');
+      u.mindTag = u.el.querySelector('.unit-mind-tag');
+      u.stealthTag = u.el.querySelector('.unit-stealth-tag');
       u.avatarWrap = u.el.querySelector('.unit-avatar-wrap');
       u.orderTag = u.el.querySelector('.unit-order-tag');
       u.burnTag = u.el.querySelector('.unit-burn-tag');
@@ -983,17 +1086,18 @@
     const epoch = S.autoEpoch;
     const t1 = setTimeout(() => {
       if (!isActive(S) || S.phase !== 'command' || !S.auto || S.autoEpoch !== epoch) return;
-      const prev = { own: RU.BASE_SOURCES, enemy: RU.BASE_SOURCES };
+      const bs = baseSources(S);
+      const prev = { own: bs.ally, enemy: bs.enemy };
       const res = S.isRaid
-        ? aiPlan(S, 'ally', RU.BASE_SOURCES, RU.BASE_SOURCES, { units: S.playerUids })
-        : aiPlan(S, 'ally', RU.BASE_SOURCES, RU.BASE_SOURCES);
+        ? aiPlan(S, 'ally', bs.ally, bs.enemy, { units: S.playerUids })
+        : aiPlan(S, 'ally', bs.ally, bs.enemy);
       S.allyPlan = res.order.slice();
       if (S.assist) S.assistActive = true;
       const ft = frontTarget(S, 'enemy');
       S.focusUid = ft ? ft.uid : null;
       Audio.play('select');
       refreshCommandUI(S);
-      const after = simulatePlan(S.allyPlan, S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+      const after = simulatePlan(S.allyPlan, S.byUid, bs.ally, bs.enemy);
       showDeltaFeedback(S, prev, after);
       const t2 = setTimeout(() => {
         if (!isActive(S) || S.phase !== 'command' || !S.auto || S.autoEpoch !== epoch) return;
@@ -1030,23 +1134,27 @@
       Audio.play('deselect');
       return;
     }
+    if (u.controlledTurns > 0 && u.controlledSide && u.controlledSide !== u.side) {
+      toast(u.char.name + ' 正处于心灵控制中，下次行动会攻击自己的队友', 'warn'); Audio.play('error'); return;
+    }
     if (u.stun > 0) { toast(u.char.name + ' 被禁锢，本回合无法行动', 'warn'); Audio.play('error'); return; }
     if (!u.char.skill) { toast(u.char.name + ' 没有特殊技能，只能进行普通攻击', 'warn'); Audio.play('error'); return; }
     if (S.auto) setAuto(S, false);
 
-    const prevSim = simulatePlan(S.allyPlan, S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+    const bs = baseSources(S);
+    const prevSim = simulatePlan(S.allyPlan, S.byUid, bs.ally, bs.enemy);
     const idx = S.allyPlan.indexOf(uid);
 
     if (idx >= 0) {
       S.allyPlan.splice(idx, 1);
-      const nextSim = simulatePlan(S.allyPlan, S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+      const nextSim = simulatePlan(S.allyPlan, S.byUid, bs.ally, bs.enemy);
       Audio.play('deselect');
       refreshCommandUI(S);
       showDeltaFeedback(S, prevSim, nextSim);
       return;
     }
 
-    const testSim = simulatePlan(S.allyPlan.concat(uid), S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+    const testSim = simulatePlan(S.allyPlan.concat(uid), S.byUid, bs.ally, bs.enemy);
     if (!testSim.valid) {
       toast(reasonText(testSim.reason), 'warn');
       Audio.play('error');
@@ -1082,10 +1190,11 @@
   }
 
   function sanitizePlan(S, plan) {
+    const bs = baseSources(S);
     const valid = [];
-    let sim = simulatePlan([], S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+    let sim = simulatePlan([], S.byUid, bs.ally, bs.enemy);
     (plan || []).forEach(uid => {
-      const test = simulatePlan(valid.concat(uid), S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+      const test = simulatePlan(valid.concat(uid), S.byUid, bs.ally, bs.enemy);
       if (test.valid) { valid.push(uid); sim = test; }
     });
     return { plan: valid, sim };
@@ -1097,9 +1206,10 @@
     let clean = sanitizePlan(S, S.allyPlan);
     if (S.isRaid) {
       // 36 人讨伐战：玩家只指挥自己的 6 人队伍；5 支 AI 盟军队伍各自独立规划
+      const bs = baseSources(S);
       clean.plan = clean.plan.filter(uid => S.playerUidSet[uid]);
-      const reSim = simulatePlan(clean.plan, S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
-      clean.sim = reSim.valid ? reSim : simulatePlan([], S.byUid, RU.BASE_SOURCES, RU.BASE_SOURCES);
+      const reSim = simulatePlan(clean.plan, S.byUid, bs.ally, bs.enemy);
+      clean.sim = reSim.valid ? reSim : simulatePlan([], S.byUid, bs.ally, bs.enemy);
     }
     let allySim = clean.sim;
 
@@ -1123,7 +1233,7 @@
       enemySim = simulatePlan([], S.byUid, allySim.enemy, allySim.own);
     }
 
-    // 最终源石：敌方酋长可能偷走我方尚未使用的源石；敌方南风会为敌方净增 2 颗
+    // 最终源石：酋长偷取改为在结算时使目标方下回合起始源石减少，因此当前回合敌方源石不会被酋长直接扣除；敌方南风仍会为敌方净增 2 颗
     S.sources.ally = enemySim.enemy;
     S.sources.enemy = enemySim.own;
     S.enemyPlan = enemyPlan;
@@ -1190,8 +1300,16 @@
     S.activeUid = null;
     S.order = [];
     S.orderIndex = -1;
-    S.sources.ally = RU.BASE_SOURCES;
-    S.sources.enemy = RU.BASE_SOURCES;
+    // 酋长上回合偷取的源石在本回合结算：敌方（或我方）起始源石数量减少
+    const penA = (S.sourcePenalty && S.sourcePenalty.ally) || 0;
+    const penE = (S.sourcePenalty && S.sourcePenalty.enemy) || 0;
+    S.roundBase = {
+      ally: Math.max(0, RU.BASE_SOURCES - penA),
+      enemy: Math.max(0, RU.BASE_SOURCES - penE)
+    };
+    S.sourcePenalty = { ally: 0, enemy: 0 };
+    S.sources.ally = S.roundBase.ally;
+    S.sources.enemy = S.roundBase.enemy;
     S.assistActive = false;
     S.kaosActive = false;
     S.roundDamage = { ally: 0, enemy: 0, player: 0 };
@@ -1202,20 +1320,27 @@
     S.units.forEach(u => {
       u.queued = false;
       u.acted = false;
-      if (!u.alive) u.stun = 0;
+      if (!u.alive) { u.stun = 0; u.stealthRound = 0; u.controlledTurns = 0; u.controlledSide = null; }
+      if (u.stealthRound && S.round > u.stealthRound) u.stealthRound = 0;
       if (u.char.isBoss && u.alive && u.skillCooldown > 0) u.skillCooldown -= 1;
     });
     const boss = S.units.find(u => u.char.isBoss && u.alive);
     Audio.play('round');
+    const penTxt = (penA > 0 ? ' · 我方源石 -' + penA : '') + (penE > 0 ? ' · 敌方源石 -' + penE : '');
     showBanner(S, '第 ' + S.round + ' 回合',
       S.isRaid
-        ? ('源石已重置 · ' + (boss ? ('巨兽技能：' + (boss.skillCooldown <= 0 ? '即将释放！' : '冷却 ' + boss.skillCooldown + ' 回合')) : ''))
-        : (S.round === 1 ? 'FIGHT · 每队 8 颗源石' : '源石已重置 · 请下达指令'));
+        ? ('源石已重置' + penTxt + ' · ' + (boss ? ('巨兽技能：' + (boss.skillCooldown <= 0 ? '即将释放！' : '冷却 ' + boss.skillCooldown + ' 回合')) : ''))
+        : (S.round === 1 ? 'FIGHT · 每队 8 颗源石' : '源石重置' + penTxt + ' · 请下达指令'));
     updateHud(S);
     refreshCommandUI(S);
+    if (penA > 0 || penE > 0) {
+      if (penA > 0) sourceFloat(S, 'ally', '下回合 -' + penA, 'ft-src-down');
+      if (penE > 0) sourceFloat(S, 'enemy', '下回合 -' + penE, 'ft-src-down');
+      setTicker(S, '酋长偷取的源石生效：' + (penA > 0 ? '我方本回合起始源石 -' + penA + ' ' : '') + (penE > 0 ? '敌方本回合起始源石 -' + penE : '') + '（当前我方 ' + S.roundBase.ally + ' / 敌方 ' + S.roundBase.enemy + '）', '');
+    }
     if (S.isRaid && boss) {
-      if (boss.skillCooldown <= 0) setTicker(S, '巨兽「' + boss.char.name + '」的终极技能「' + boss.char.skill.name + '」已就绪，本回合将释放！', 'enemy');
-      else setTicker(S, '巨兽「' + boss.char.name + '」终极技能冷却中（还需 ' + boss.skillCooldown + ' 回合）· 左键指挥自己的 6 人队伍，5 支 AI 盟军自动行动；右键调整顺位', '');
+      if (boss.skillCooldown <= 0) setTicker(S, '巨兽「' + boss.char.name + '」的终极技能「' + boss.char.skill.name + '」已就绪，本回合将释放！' + (penE > 0 ? '（敌方源石 -' + penE + '）' : ''), 'enemy');
+      else if (!(penA > 0 || penE > 0)) setTicker(S, '巨兽「' + boss.char.name + '」终极技能冷却中（还需 ' + boss.skillCooldown + ' 回合）· 左键指挥自己的 6 人队伍，5 支 AI 盟军自动行动；右键调整顺位', '');
     }
     if (S.auto) scheduleAutoCommand(S, 760);
   }
@@ -1304,6 +1429,9 @@
 
       if (u.stun > 0) {
         await skipStunned(S, u);
+      } else if (u.controlledTurns > 0 && u.controlledSide && u.controlledSide !== u.side) {
+        // 被「心灵」控制的角色：下一次行动（下回合）为我方所用，攻击其原队友
+        await performControlledAction(S, u);
       } else {
         const plan = u.side === 'ally' ? S.allyPlan : S.enemyPlan;
         if (plan.indexOf(u.uid) >= 0) {
@@ -1644,7 +1772,7 @@
     const wasQueued = !!u.queued;
     const sp = S.speed;
     const p = unitCenter(S, u);
-    setTicker(S, u.char.name + ' 被「天道意志」禁锢，无法行动' + (wasQueued ? '（技能被打断）' : ''), 'stun');
+    setTicker(S, u.char.name + ' 被「天道意志」禁锢，下回合无法行动' + (wasQueued ? '（技能被打断）' : ''), 'stun');
     Audio.play('stun');
     FX.ring(p.x, p.y, { r0: 82, r1: 46, color: '#ffd36e', width: 5, life: 0.5 / sp });
     FX.floatText(p.x, p.y - 94, '禁锢中…', 'ft-stun', { duration: 900, fontSize: 28, rise: 48 });
@@ -1720,6 +1848,33 @@
     const res = applyDamage(S, target, u.atk, u, 'normal');
     playHitReaction(S, target, res, { color: u.char.c1, big: false });
     await wt(S, 230);
+  }
+
+  /** 被心灵控制的角色行动：攻击自己的原队友，之后恢复阵营 */
+  async function performControlledAction(S, u) {
+    const sp = S.speed;
+    const p = unitCenter(S, u);
+    const t = controlledTarget(S, u);
+    if (!t) {
+      u.controlledTurns = 0;
+      u.controlledSide = null;
+      updateUnitDom(S, u);
+      return;
+    }
+    setTicker(S, u.char.name + ' 受「心灵」控制，下回合为我方所用 → 攻击原队友 ' + t.char.name + '！', 'ally');
+    Audio.play('focus');
+    FX.ring(p.x, p.y, { r0: 36, r1: 118, color: '#b07bff', width: 5, life: 0.5 / sp });
+    FX.orb(p.x, p.y, { r0: 12, r1: 96, color: '#b07bff', core: '#ffffff', life: 0.5 / sp, alpha: 0.72 });
+    FX.floatText(p.x, p.y - 100, '心灵控制', 'ft-mind', { duration: 1000, fontSize: 26, rise: 48 });
+    await wt(S, 160);
+    if (!isActive(S)) return;
+    u.controlledTurns = 0;
+    u.controlledSide = null;
+    updateUnitDom(S, u);
+    await performAttack(S, u, t);
+    if (!isActive(S)) return;
+    setTicker(S, u.char.name + ' 在「心灵」控制下攻击了原队友 ' + t.char.name + '！', 'ally');
+    await wt(S, 180);
   }
 
   /** 巨兽普通攻击：对敌方全体角色同时造成伤害（36 人讨伐战中即命中全部存活联军角色） */
@@ -1874,6 +2029,10 @@
       case 'heal': await vfxHeal(S, u, sk); break;
       case 'daka': await vfxDaka(S, u, sk); break;
       case 'moyu': await vfxMoyu(S, u, sk); break;
+      case 'snipe': await vfxSnipe(S, u, sk); break;
+      case 'mind': await vfxMind(S, u, sk); break;
+      case 'atkup': await vfxAtkup(S, u, sk); break;
+      case 'stealth': await vfxStealth(S, u, sk); break;
       case 'boss_final': await vfxBossFinal(S, u, sk); break;
       case 'boss_flame': await vfxBossFlame(S, u, sk); break;
       case 'boss_star': await vfxBossStar(S, u, sk); break;
@@ -1980,7 +2139,7 @@
     }
     await wt(S, 540);
     if (!isActive(S)) return;
-    setTicker(S, t.char.name + ' 被「天道意志」禁锢 ' + stunTurns + ' 回合，接下来 ' + stunTurns + ' 次行动将被跳过！', u.side);
+    setTicker(S, t.char.name + ' 被「天道意志」禁锢 ' + stunTurns + ' 回合，下回合无法行动（接下来 ' + stunTurns + ' 次行动将被跳过）！', u.side);
     await wt(S, 200);
   }
 
@@ -2024,12 +2183,15 @@
   async function vfxSteal(S, u, sk) {
     const sp = S.speed;
     const c = u.char;
-    const count = sk.value;
+    const count = Math.max(1, Math.round(sk.value || 2));
     const enemySide = u.side === 'ally' ? 'enemy' : 'ally';
     const p = unitCenter(S, u);
+    // 酋长偷取：自身立刻获得源石（预算已在指令模拟中计入），并使目标方【下回合】起始源石 -count
+    if (!S.sourcePenalty) S.sourcePenalty = { ally: 0, enemy: 0 };
+    S.sourcePenalty[enemySide] = (S.sourcePenalty[enemySide] || 0) + count;
 
     Audio.play('crystal');
-    setTicker(S, c.name + ' 施放「我偷」· 将手伸向敌方的源石！', u.side);
+    setTicker(S, c.name + ' 施放「我偷」· 偷取 ' + count + ' 颗源石，敌方下回合起始源石 -' + count + '！', u.side);
     FX.ring(p.x, p.y, { r0: 112, r1: 52, color: '#ffd36e', width: 6, life: 0.56 / sp });
     FX.ring(p.x, p.y + 42, { r0: 26, r1: 150, color: '#8ef0c2', width: 5, life: 0.6 / sp });
     FX.burst(p.x, p.y, {
@@ -2052,16 +2214,16 @@
         if (!isActive(S)) return;
         pulseSource(S, u.side, 'up');
         sourceFloat(S, u.side, '+1', 'ft-src-up');
-        pulseSource(S, enemySide, 'down');
-        sourceFloat(S, enemySide, '-1', 'ft-src-down' + (enemySide === 'enemy' ? ' ft-src-enemy' : ''));
         Audio.play('crystal');
       });
       await wt(S, 155);
     }
-    await wt(S, 470);
+    await wt(S, 360);
     if (!isActive(S)) return;
-    setTicker(S, c.name + ' 偷走了敌方 ' + count + ' 颗源石，敌方本回合可用源石减少！', u.side);
-    await wt(S, 220);
+    pulseSource(S, enemySide, 'down');
+    sourceFloat(S, enemySide, '下回合 -' + count, 'ft-src-down' + (enemySide === 'enemy' ? ' ft-src-enemy' : ''), { duration: 1450, fontSize: 24, rise: 44 });
+    setTicker(S, c.name + ' 偷取了 ' + count + ' 颗源石并转移给我方；' + (enemySide === 'enemy' ? '敌方' : '我方') + '下回合起始源石数量 -' + count + '（当前回合源石不变）！', u.side);
+    await wt(S, 360);
   }
 
   /* ---------- 南风 · 扣6 ---------- */
@@ -2422,6 +2584,159 @@
     FX.floatText(p.x, p.y - 142, '摸鱼中…', 'ft-moyu', { duration: 1050, fontSize: 28, rise: 48, delay: 60 });
     setTicker(S, c.name + ' 的「摸鱼」为自己附加了 ' + sk.value + ' 点护盾（当前护盾 ' + u.shield + '）！', u.side);
     await wt(S, 480);
+  }
+
+  /* ---------- 阿斯塔罗斯 · 超光速圣箭（指定单体 1000） ---------- */
+  async function vfxSnipe(S, u, sk) {
+    const sp = S.speed;
+    const c = u.char;
+    const t = chooseDesignatedTarget(S, u);
+    if (!t) return;
+    const p = unitCenter(S, u);
+    const tp = unitCenter(S, t);
+    const dir = tp.x >= p.x ? 1 : -1;
+
+    Audio.play('charge');
+    setTicker(S, c.name + ' 施放「超光速圣箭」· 锁定 ' + t.char.name + '！', u.side);
+    FX.flash('#fff3c4', 260 / sp, 0.2);
+    FX.magicCircle(p.x, p.y + 52, { radius: 112, color: c.c1, life: 0.9 / sp, spin: 1.8 });
+    FX.ring(p.x, p.y + 44, { r0: 20, r1: 164, color: c.c2, width: 5, life: 0.58 / sp });
+    FX.orb(p.x + dir * 44, p.y - 14, { r0: 8, r1: 84, color: c.c2, core: '#ffffff', life: 0.48 / sp, alpha: 0.9 });
+    FX.burst(p.x + dir * 44, p.y - 14, {
+      count: 18, colors: [c.c1, c.c2, '#ffffff'], speed: 220, life: 0.48 / sp, size: 4.8, shapes: ['spark', 'plus'], jitter: 8
+    });
+    await wt(S, 230);
+    if (!isActive(S) || !t.alive) return;
+
+    FX.beam(p.x + dir * 44, p.y - 10, tp.x, tp.y, { width: 52, color: c.c1, core: '#ffffff', jitter: 16, segs: 9, life: 0.44 / sp });
+    FX.beam(p.x + dir * 44, p.y - 10, tp.x, tp.y, { width: 18, color: c.c2, core: '#ffffff', jitter: 34, segs: 7, life: 0.58 / sp });
+    FX.flash('#ffffff', 220 / sp, 0.34);
+    FX.shake(11, 340 / sp);
+    Audio.play('laser');
+    await wt(S, 90);
+    if (!isActive(S)) return;
+
+    FX.orb(tp.x, tp.y, { r0: 20, r1: 150, color: c.c1, core: '#ffffff', life: 0.58 / sp, alpha: 0.8 });
+    FX.ring(tp.x, tp.y, { r0: 18, r1: 168, color: c.c2, width: 6, life: 0.55 / sp });
+    FX.ring(tp.x, tp.y, { r0: 104, r1: 32, color: '#ffffff', width: 4, life: 0.46 / sp });
+    FX.burst(tp.x, tp.y, {
+      count: 34, colors: [c.c1, c.c2, '#ffffff'], speed: 380,
+      life: 0.8 / sp, size: 6.5, shapes: ['spark', 'diamond'], jitter: 14
+    });
+    Audio.play('heavy');
+    const res = applyDamage(S, t, sk.value, u, 'skill');
+    playHitReaction(S, t, res, { color: c.c1, big: true });
+    FX.floatText(tp.x, tp.y - 124, '超光速圣箭', 'ft-snipe', { duration: 1120, fontSize: 28, rise: 54 });
+    setTicker(S, c.name + ' 的「超光速圣箭」命中 ' + t.char.name + '，造成 ' + (res.finalAmount || sk.value) + ' 点伤害！', u.side);
+    await wt(S, 520);
+  }
+
+  /* ---------- 迷津渡 · 心灵（随机控制 1 名敌人，下回合为我方所用） ---------- */
+  async function vfxMind(S, u, sk) {
+    const sp = S.speed;
+    const c = u.char;
+    const allFoes = aliveEnemiesOf(S, u.side);
+    if (!allFoes.length) return;
+    const pool = allFoes.filter(canControlTarget);
+    if (!pool.length) {
+      const fp = unitCenter(S, allFoes[0]);
+      const immune = allFoes.every(f => f.immuneControl);
+      setTicker(S, c.name + ' 的「心灵」无法生效：' + (immune ? '巨兽免疫控制！' : '敌方没有可控制的角色！'), u.side);
+      FX.floatText(fp.x, fp.y - 110, immune ? '免疫控制' : '无法控制', 'ft-guard', { duration: 920, fontSize: 26, rise: 44 });
+      await wt(S, 480);
+      return;
+    }
+    const t = D.pick(pool);
+    const p = unitCenter(S, u);
+    const tp = unitCenter(S, t);
+
+    Audio.play('charge');
+    setTicker(S, c.name + ' 施放「心灵」· 意识潜入 ' + t.char.name + ' 的脑海！', u.side);
+    FX.flash('#c9b3ff', 300 / sp, 0.2);
+    FX.magicCircle(p.x, p.y + 54, { radius: 108, color: '#b07bff', life: 0.92 / sp, spin: 1.4 });
+    FX.ring(p.x, p.y + 44, { r0: 20, r1: 136, color: '#5fe0ff', width: 5, life: 0.56 / sp });
+    FX.burst(p.x, p.y, {
+      count: 22, colors: ['#b07bff', '#5fe0ff', '#ffffff'], speed: 250, g: -30, drag: 0.97,
+      life: 0.85 / sp, size: 6, shapes: ['spark', 'diamond'], jitter: 18
+    });
+    await wt(S, 220);
+    if (!isActive(S)) return;
+
+    await FX.projectile(p, tp, { duration: 320 / sp, color: '#b07bff', core: '#ffffff', size: 16, shape: 'orb', arc: 40 });
+    if (!isActive(S)) return;
+    FX.ring(tp.x, tp.y, { r0: 20, r1: 162, color: '#b07bff', width: 6, life: 0.56 / sp });
+    FX.ring(tp.x, tp.y, { r0: 88, r1: 30, color: '#5fe0ff', width: 5, life: 0.48 / sp });
+    FX.orb(tp.x, tp.y, { r0: 18, r1: 134, color: '#b07bff', core: '#ffffff', life: 0.58 / sp, alpha: 0.75 });
+    FX.burst(tp.x, tp.y, {
+      count: 28, colors: ['#b07bff', '#5fe0ff', '#ffffff'], speed: 280, g: -36, drag: 0.968,
+      life: 1.0 / sp, size: 7, shapes: ['spark', 'diamond'], jitter: 20
+    });
+    FX.shake(7, 300 / sp);
+    t.controlledTurns = 1;
+    t.controlledSide = u.side;
+    updateUnitDom(S, t);
+    FX.floatText(tp.x, tp.y - 110, '心灵控制', 'ft-mind', { duration: 1150, fontSize: 34, rise: 58 });
+    FX.floatText(tp.x, tp.y - 58, '下回合为我方所用', 'ft-mind', { duration: 1150, delay: 80, fontSize: 22, rise: 48 });
+    Audio.play('focus');
+    setTicker(S, c.name + ' 的「心灵」控制了 ' + t.char.name + '：下回合它为我方所用，将攻击其原队友！', u.side);
+    await wt(S, 560);
+  }
+
+  /* ---------- 鱼 · 你被强化了（本队攻击 +200） ---------- */
+  async function vfxAtkup(S, u, sk) {
+    const sp = S.speed;
+    const c = u.char;
+    const allies = teamAlliesOf(S, u);
+    if (!allies.length) return;
+    const p = unitCenter(S, u);
+
+    Audio.play('charge');
+    setTicker(S, c.name + ' 施放「你被强化了」· 本队攻击力 +' + sk.value + '！', u.side);
+    FX.flash('#fff3c0', 300 / sp, 0.18);
+    FX.magicCircle(p.x, p.y + 54, { radius: 112, color: c.c1, life: 0.95 / sp, spin: 1.3 });
+    FX.ring(p.x, p.y + 46, { r0: 20, r1: 172, color: c.c2, width: 5, life: 0.65 / sp, fill: c.c1 });
+    await wt(S, 220);
+    if (!isActive(S)) return;
+
+    for (let i = 0; i < allies.length; i++) {
+      const a = allies[i];
+      if (!a.alive) continue;
+      const ap = unitCenter(S, a);
+      a.atk += sk.value;
+      updateUnitDom(S, a);
+      FX.pillar(ap.x, ap.y - 220, ap.y + 44, { width: 58, color: c.c1, core: '#fffbe8', life: 0.6 / sp });
+      FX.ring(ap.x, ap.y + 42, { r0: 16, r1: 138, color: c.c2, width: 5, life: 0.52 / sp });
+      FX.floatText(ap.x + D.randInt(-8, 9), ap.y - 100, '攻击 +' + sk.value, 'ft-atkup', { duration: 1050, fontSize: 30, rise: 62, delay: i * 30 });
+    }
+    setTicker(S, c.name + ' 的「你被强化了」使我方本队全体攻击力 +' + sk.value + '（持续整场，可叠加）！', u.side);
+    await wt(S, 520);
+  }
+
+  /* ---------- 美颌龙 · 隐身（下回合敌方无法攻击到自己） ---------- */
+  async function vfxStealth(S, u, sk) {
+    const sp = S.speed;
+    const c = u.char;
+    const p = unitCenter(S, u);
+
+    Audio.play('whoosh');
+    setTicker(S, c.name + ' 施放「隐身」· 下回合敌方无法攻击到它！', u.side);
+    FX.flash('#c8fff0', 280 / sp, 0.16);
+    FX.swirl(p.x, p.y + 18, { rx: 120, ry: 40, lift: 52, count: 26, dir: 1, color: '#8ff0c4', color2: '#4b7bff', life: 0.95 / sp });
+    FX.magicCircle(p.x, p.y + 56, { radius: 106, color: '#8ff0c4', life: 0.9 / sp, spin: 1.6 });
+    FX.ring(p.x, p.y + 40, { r0: 22, r1: 150, color: '#4b7bff', width: 5, life: 0.6 / sp });
+    FX.burst(p.x, p.y, {
+      count: 26, colors: ['#8ff0c4', '#4b7bff', '#ffffff'], speed: 220, g: -40, drag: 0.97,
+      life: 0.9 / sp, size: 6, shapes: ['spark', 'diamond', 'circle'], jitter: 20
+    });
+    await wt(S, 240);
+    if (!isActive(S)) return;
+
+    u.stealthRound = S.round + 1;
+    updateUnitDom(S, u);
+    FX.floatText(p.x, p.y - 106, '隐身', 'ft-stealth', { duration: 1150, fontSize: 34, rise: 58 });
+    FX.floatText(p.x, p.y - 56, '下回合无法被攻击', 'ft-stealth', { duration: 1150, delay: 80, fontSize: 20, rise: 46 });
+    setTicker(S, c.name + ' 进入隐身状态：下回合敌方无法以普通攻击、单体技能或群体技能锁定/命中它！', u.side);
+    await wt(S, 500);
   }
 
   /* ============================================================
@@ -3032,6 +3347,8 @@
       units: [], byUid: {},
       allyPlan: [], enemyPlan: [], focusUid: null,
       sources: { ally: RU.BASE_SOURCES, enemy: RU.BASE_SOURCES },
+      roundBase: { ally: RU.BASE_SOURCES, enemy: RU.BASE_SOURCES },
+      sourcePenalty: { ally: 0, enemy: 0 },
       round: 0, phase: 'intro', order: [], orderIndex: -1, activeUid: null,
       speed: prefSpeed, auto: prefAuto, autoTimers: [], autoEpoch: 0, flowTimers: [],
       stats: { damage: { ally: 0, enemy: 0 }, kills: { ally: 0, enemy: 0 }, skills: { ally: 0, enemy: 0 }, healing: { ally: 0, enemy: 0 } },

@@ -4,7 +4,7 @@
  * 存档键沿用 jt2726_save_v3（保证老玩家进度不丢），内部结构升级为 v5：
  *  - 自动兼容 v3 / v4 存档：旧存档已累计的重复卡数量会自动折算为强化等级/进度
  *  - 初始 50 抽（5000 星钻）；普通/段位 AI 胜利 +5 抽；晋级额外 +10 抽
- *  - 80 抽 SSR 保底、150 抽 UR 保底；抽到 SSR 清空 SSR 计数，抽到 UR 同时清空两者
+ *  - 70 抽 SSR 保底、160 抽 UR 保底；抽到 SSR 清空 SSR 计数，抽到 UR 同时清空两者
  *  - 重复卡自动强化：R 每 5 张 +10%、SR 每 3 张 +20%、SSR 每 2 张 +30%、
  *    UR 每 1 张 +50%；每次强化提升生命与攻击（加算），最多 5 级；满级后重复卡分解为星钻
  *  - 兑换码：jt2726 → +200 抽（20000 星钻），每个存档限一次
@@ -42,7 +42,7 @@
         ur: 0, ssr: 0, sr: 0, r: 0, refunded: 0,
         enhanced: 0, pitySSR: 0, pityUR: 0, redeemed: 0, redeemDiamonds: 0
       },
-      settings: { sound: true },
+      settings: { sound: true, music: true },
       createdAt: Date.now()
     };
   }
@@ -283,13 +283,19 @@
     return data.settings.sound;
   }
 
+  function toggleMusic() {
+    data.settings.music = !data.settings.music;
+    persist();
+    return data.settings.music;
+  }
+
   /* ============================================================
-   * 抽卡：基础概率 + 十连 SR 保底 + 80/150 抽保底 + 重复卡强化
+   * 抽卡：基础概率 + 十连 SR 保底 + 70/160 抽保底 + 重复卡强化
    * ============================================================ */
   /**
    * 单抽结算（内部使用）：
    * 1) 保底计数 +1；
-   * 2) 若 UR 计数达到 150 → 必出 UR；否则若 SSR 计数达到 80 → 必出 SSR；
+   * 2) 若 UR 计数达到 160 → 必出 UR；否则若 SSR 计数达到 70 → 必出 SSR；
    * 3) 否则按基础概率（十连第 10 抽且前 9 抽无 SR+ 时按保底概率）抽取；
    * 4) 抽到 UR 同时清空 SSR/UR 计数，抽到 SSR 清空 SSR 计数；
    * 5) 重复卡转为强化进度，满级后分解为星钻。
@@ -569,7 +575,7 @@
     get memoryOnly() { return memoryOnly; },
     persist, has, countOf, ownedIds, ownedCount, crystals, pullCount, team, teamIds, teamPower,
     teamStats, statsOf, enhanceOf,
-    updateTeam, autoTeam, toggleSound, pull, hasRedeemed, redeem,
+    updateTeam, autoTeam, toggleSound, toggleMusic, pull, hasRedeemed, redeem,
     rankInfo, recordBattle, reset,
     ownsBeast, ownedBeasts, assist, setAssist, recordRaid,
     get assistId() { return assist() ? data.assistId : null; },

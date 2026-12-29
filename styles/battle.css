@@ -631,6 +631,24 @@
 .unit-team-tag.player { color: #2a1b02; background: linear-gradient(135deg, #ffe592, #ffb957); }
 .unit-team-tag.ai { color: #c9f4ff; background: rgba(8, 24, 44, .92); border: 1px solid rgba(119, 230, 255, .45); }
 
+/* 新角色状态：攻击提升 / 心灵控制 / 隐身 */
+.unit-atk-up-tag { position: absolute; top: 24px; left: -18px; z-index: 7; padding: 3px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.25; color: #04231a; background: linear-gradient(135deg, #b9ffd9, #4de0af); border: 1px solid rgba(143, 240, 196, .7); box-shadow: 0 3px 12px rgba(0, 0, 0, .45); opacity: 0; transform: scale(.8); transition: opacity .2s ease, transform .2s ease; white-space: nowrap; pointer-events: none; }
+.unit-atk-up-tag.show { opacity: 1; transform: scale(1); }
+.unit-atk-up-tag i { font-style: normal; font-family: var(--fd); font-size: 11px; }
+.unit-mind-tag { position: absolute; top: 46px; right: -24px; z-index: 7; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.25; color: #f0e4ff; background: rgba(35, 16, 70, .92); border: 1px solid rgba(176, 123, 255, .68); box-shadow: 0 3px 12px rgba(0, 0, 0, .45); opacity: 0; transform: scale(.8); transition: opacity .2s ease, transform .2s ease; white-space: nowrap; pointer-events: none; }
+.unit-mind-tag.show { opacity: 1; transform: scale(1); }
+.unit-stealth-tag { position: absolute; top: 38px; left: 50%; transform: translateX(-50%) scale(.8); z-index: 10; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.25; color: #062a2a; background: linear-gradient(135deg, #b9ffea, #5fe0ff); border: 1px solid rgba(255, 255, 255, .5); box-shadow: 0 3px 12px rgba(0, 0, 0, .4); opacity: 0; transition: opacity .2s ease, transform .2s ease; white-space: nowrap; pointer-events: none; }
+.unit-stealth-tag.show { opacity: 1; transform: translateX(-50%) scale(1); }
+.unit.stealthed .unit-avatar { opacity: .55; border-style: dashed; filter: saturate(.7) brightness(1.08); }
+.unit.stealthed .unit-ring { opacity: .35; }
+.unit.controlled .unit-avatar { box-shadow: 0 0 0 3px rgba(176, 123, 255, .82), 0 0 24px rgba(176, 123, 255, .6), 10px 24px rgba(0, 0, 0, .58); }
+.ally-multi .unit-atk-up-tag, .ally-multi .unit-mind-tag, .ally-multi .unit-stealth-tag { font-size: 15px; padding: 3px 8px; }
+.ally-multi .unit-mind-tag { top: 34px; right: -28px; }
+.float-text.ft-atkup { color: #c8ffe6; text-shadow: 0 3px 0 rgba(4, 40, 28, .65), 0 0 22px rgba(90, 255, 190, .9), 0 8px 20px rgba(0, 0, 0, .45); }
+.float-text.ft-mind { letter-spacing: .06em; color: #e7d4ff; text-shadow: 0 3px 0 rgba(28, 8, 60, .65), 0 0 26px rgba(176, 123, 255, .95), 0 8px 20px rgba(0, 0, 0, .45); }
+.float-text.ft-stealth { color: #c8fff2; text-shadow: 0 3px 0 rgba(4, 40, 42, .65), 0 0 24px rgba(143, 240, 196, .95), 0 8px 20px rgba(0, 0, 0, .45); }
+.float-text.ft-snipe { letter-spacing: .06em; color: #fff2c4; text-shadow: 0 3px 0 rgba(48, 30, 2, .65), 0 0 26px rgba(255, 220, 120, .95), 0 8px 20px rgba(0, 0, 0, .45); }
+
 @media (prefers-reduced-motion: reduce) {
   .coin-3d.spinning, .unit-burn-tag.show, .unit-boss-tag.ready { animation: none !important; }
 }
