@@ -663,16 +663,32 @@
     const bonusPct = en.pct * en.level;
     const statBonus = (has && en.level > 0) ? ' <i>+' + bonusPct + '%</i>' : '';
     const pips = [0, 1, 2, 3, 4].map(i => '<i class="' + (i < en.level ? 'on' : '') + '"></i>').join('');
-    const skillHtml = c.skill
-      ? '<div class="cm-skill"><span class="cm-skill-label">' + icon('spark') + ' 特殊技能 · 消耗 ' + D.RULES.SKILL_COST + ' 源石</span><h3>' + esc(c.skill.name) + '</h3><p>' + esc(c.skill.desc) + '</p></div>'
-      : '<div class="cm-skill none"><span class="cm-skill-label">' + icon('sword') + ' 普通攻击角色</span><h3>无特殊技能</h3><p>该角色没有特殊技能，每回合自动进行普通攻击，造成等同于攻击力的伤害。</p></div>';
+    const skillHtml = (() => {
+      if (!c.skill) {
+        return '<div class="cm-skill none"><span class="cm-skill-label">' + icon('sword') + ' 普通攻击角色</span><h3>无特殊技能</h3><p>该角色没有特殊技能，每回合自动进行普通攻击，造成等同于攻击力的伤害。</p></div>';
+      }
+      let effHtml = '';
+      if (has && en.level > 0) {
+        const mult = en.mult || 1;
+        const scaleTypes = ['aoe', 'laser', 'firststrike', 'shield', 'heal', 'selfshield'];
+        if (scaleTypes.indexOf(c.skill.type) >= 0) {
+          const effVal = Math.max(1, Math.round(c.skill.value * mult));
+          effHtml = '<div class="cm-skill-eff">强化后效果：<b>' + effVal + '</b>（基础 ' + c.skill.value + ' × 强化倍率 ' + mult.toFixed(2) + '）</div>';
+        } else if (c.skill.type === 'stun') {
+          const extra = Math.floor(((mult - 1) * 100 + 1e-6) / 50);
+          const turns = Math.max(1, Math.min(2, 1 + extra));
+          effHtml = '<div class="cm-skill-eff">强化后禁锢时长：<b>' + turns + ' 回合</b>（基础 1 回合，最多 2 回合）</div>';
+        }
+      }
+      return '<div class="cm-skill"><span class="cm-skill-label">' + icon('spark') + ' 特殊技能 · 消耗 ' + D.RULES.SKILL_COST + ' 源石</span><h3>' + esc(c.skill.name) + '</h3><p>' + esc(c.skill.desc) + '</p>' + effHtml + '</div>';
+    })();
     const enhanceHtml = has
       ? '<div class="cm-enhance' + (en.maxed ? ' maxed' : '') + '">' +
           '<div class="cm-enhance-head"><span class="cm-enhance-title">' + icon('spark') + ' 角色强化</span><b class="cm-enhance-lv">Lv.' + en.level + ' <i>/ 5</i></b></div>' +
           '<div class="cm-pips">' + pips + '</div>' +
           '<div class="cm-enhance-info">' + (en.maxed
-            ? '已满强化：生命与攻击 +' + bonusPct + '%，<b>彩色边框已解锁</b>。之后抽到的重复卡会自动分解为星钻。'
-            : '每 <b>' + en.need + '</b> 张重复卡强化 1 次，每次提升 <b>+' + en.pct + '%</b> 生命 / 攻击，最多 5 次。当前重复卡进度 <b>' + en.progress + ' / ' + en.need + '</b>（已拥有 ' + count + ' 张），满 5 次解锁彩色边框。') +
+            ? '已满强化：生命与攻击 +' + bonusPct + '%，<b>彩色边框已解锁</b>；技能效果同步强化（伤害 / 护盾 / 回血 +' + bonusPct + '%，禁锢最长 2 回合）。之后抽到的重复卡会自动分解为星钻。'
+            : '每 <b>' + en.need + '</b> 张重复卡强化 1 次，每次提升 <b>+' + en.pct + '%</b> 生命 / 攻击，最多 5 次；伤害 / 护盾 / 回血类技能同步提升相同百分比，禁锢类技能提升时长（最多 2 回合）。当前重复卡进度 <b>' + en.progress + ' / ' + en.need + '</b>（已拥有 ' + count + ' 张），满 5 次解锁彩色边框。') +
           '</div>' +
         '</div>'
       : '<div class="cm-enhance locked">' +
@@ -1025,9 +1041,10 @@
       '</div>';
   }
 
-  /** 双方阵容小卡；enhanced=true 时使用玩家强化后的实际属性与强化等级/彩框 */
-  function lineupHtml(team, enhanced) {
+  /** 双方阵容小卡；enhanced=true 使用玩家强化属性；aiEnhanceLevel > 0 时按段位强化等级计算 AI 属性并显示 Lv / 彩框 */
+  function lineupHtml(team, enhanced, aiEnhanceLevel) {
     const order = [0, 2, 4, 1, 3, 5];
+    const aiLevel = Math.max(0, Math.min(D.ENHANCE_MAX_LEVEL, aiEnhanceLevel || 0));
     return order.map(slot => {
       const id = team[slot];
       const meta = D.SLOTS[slot];
@@ -1036,10 +1053,21 @@
       }
       const c = D.getChar(id);
       if (!c) return '<div class="mini-unit empty"><div class="mu-empty">' + icon('grid') + '<span>空阵位</span><small>' + meta.colName + ' · ' + meta.rowName + '</small></div></div>';
-      const st = enhanced ? Store.statsOf(id) : { hp: c.hp, atk: c.atk };
-      const en = enhanced ? Store.enhanceOf(id) : { level: 0, maxed: false, pct: 0 };
-      const lvTag = (enhanced && en.level > 0) ? '<span class="mu-lv' + (en.maxed ? ' max' : '') + '">Lv.' + en.level + '</span>' : '';
-      return '<div class="mini-unit rarity-' + c.rarity + (enhanced && en.maxed ? ' max-star' : '') + '" style="--rb-bg:#16132e;--c1:' + c.c1 + ';--c2:' + c.c2 + '">' +
+      let st, en;
+      if (enhanced) {
+        st = Store.statsOf(id);
+        en = Store.enhanceOf(id);
+      } else if (aiLevel > 0) {
+        en = D.enhancedStatsOf(c, aiLevel);
+        st = { hp: en.hp, atk: en.atk };
+      } else {
+        st = { hp: c.hp, atk: c.atk };
+        en = { level: 0, maxed: false, pct: 0 };
+      }
+      const showLv = enhanced ? en.level > 0 : aiLevel > 0;
+      const lvTag = (showLv && en.level > 0) ? '<span class="mu-lv' + (en.maxed ? ' max' : '') + '">Lv.' + en.level + '</span>' : '';
+      const maxStar = (enhanced || aiLevel > 0) && en.maxed;
+      return '<div class="mini-unit rarity-' + c.rarity + (maxStar ? ' max-star' : '') + '" style="--rb-bg:#16132e;--c1:' + c.c1 + ';--c2:' + c.c2 + '">' +
         '<div class="mu-art" style="background-image:url(\'' + c.img + '\')">' +
           '<span class="mu-rar">' + c.rarity + '</span>' + lvTag + '<span class="mu-col">' + meta.colName + ' · ' + meta.rowName + '</span>' +
         '</div>' +
@@ -1065,7 +1093,7 @@
     els.aiPanel.classList.toggle('is-ranked', mode === 'ranked');
 
     if (mode === 'ranked') {
-      els.prepRewardBox.innerHTML = '<span>段位 AI 胜利奖励</span><b>' + icon('gem') + ' +5 抽 <em>+ 晋级 10 抽</em></b><small>段位胜场 +1 · 失败不扣胜场</small>';
+      els.prepRewardBox.innerHTML = '<span>段位 AI 胜利奖励</span><b>' + icon('gem') + ' +5 抽 <em>+ 晋级 10 抽</em></b><small>段位胜场 +1 · 守关 AI 强化 Lv.' + (opp.enhanceLevel || 0) + ' · 失败不扣胜场</small>';
     } else {
       els.prepRewardBox.innerHTML = '<span>普通 AI 胜利奖励</span><b>' + icon('gem') + ' +5 抽</b><small>500 星钻 · 失败无奖励</small>';
     }
@@ -1078,7 +1106,7 @@
     els.aiThreat.innerHTML = '<span>威胁</span><b>' + opp.threat.grade + '</b>';
     els.aiThreat.style.setProperty('--tc', opp.threat.color);
     els.aiThreat.title = opp.threat.label + '级威胁 · ' + opp.threat.grade;
-    els.aiLineup.innerHTML = lineupHtml(opp.team, false);
+    els.aiLineup.innerHTML = lineupHtml(opp.team, false, opp.enhanceLevel || 0);
     els.aiPower.textContent = '敌方战力 ' + opp.power + ' · ' + opp.threat.label + '级威胁';
 
     const team = Store.teamIds();
@@ -1304,6 +1332,7 @@
             '<span><i>先手</i><b>' + bs.spd + '</b></span>' +
             '<span><i>免疫</i><b>禁锢</b></span>' +
           '</div>' +
+          '<p class="rb-basic-note"><svg><use href="#i-sword"></use></svg> 普通攻击：对敌方全体角色同时造成 ' + bs.atk + ' 点伤害（可被减攻削弱）</p>' +
           '<div class="rb-skill-grid">' +
             '<div class="rb-skill boss">' +
               '<span class="rbs-tag">巨兽终极技能 · 对 36 人联军生效</span>' +

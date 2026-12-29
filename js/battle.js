@@ -85,6 +85,39 @@
     return aliveOf(S, u.side).filter(x => sameTeam(x, u));
   }
 
+  /** 减攻下限：我方角色最低降至 100（基础攻击低于 100 者保持原攻击），敌方普通角色最低 0；巨兽免疫减攻 */
+  function weakenFloor(u) {
+    if (!u) return 0;
+    if (u.side === 'ally') return Math.min(u.baseAtk || u.atk || 0, 100);
+    return 0;
+  }
+
+  function canWeakenTarget(t) {
+    return !!t && t.alive && !t.immuneWeaken && t.atk > weakenFloor(t);
+  }
+
+  /** 强化倍率：角色生命/攻击提升的百分比同样作用于伤害、护盾、回血类技能 */
+  function enhanceMultOf(u) {
+    const m = u && typeof u.mult === 'number' ? u.mult : 1;
+    return m > 0 ? m : 1;
+  }
+
+  /** 强化后的技能数值：伤害 / 护盾 / 回血按角色强化倍率同比提升；禁锢每累计 +50% 提升 1 回合，最多 2 回合；其余技能不变 */
+  function effectiveSkillValue(u, sk) {
+    if (!sk) return 0;
+    const base = sk.value || 0;
+    const mult = enhanceMultOf(u);
+    if (sk.type === 'stun') {
+      const extra = Math.floor(((mult - 1) * 100 + 1e-6) / 50);
+      return Math.max(1, Math.min(2, (base || 1) + extra));
+    }
+    const scaleTypes = ['aoe', 'laser', 'firststrike', 'shield', 'heal', 'selfshield', 'boss_final', 'boss_flame', 'boss_star'];
+    if (scaleTypes.indexOf(sk.type) >= 0) {
+      return Math.max(1, Math.round(base * mult));
+    }
+    return base;
+  }
+
   /**
    * 行动顺序（v5）：
    *  1. 本回合选择了「打卡」（type = firststrike）的存活角色最先行动；双方都有打卡时，
@@ -165,7 +198,7 @@
       return S.units.some(x => sameTeam(x, u) && x.alive && x.hp < x.maxHp);
     }
     if (sk.type === 'weaken') {
-      return S.units.some(x => x.side !== u.side && x.alive && x.atk > 0);
+      return S.units.some(x => x.side !== u.side && canWeakenTarget(x));
     }
     if (sk.type === 'stun') {
       return S.units.some(x => x.side !== u.side && x.alive && x.stun <= 0 && !x.immuneStun);
@@ -173,9 +206,14 @@
     return true;
   }
 
-  function skillUnavailableText(u) {
+  function skillUnavailableText(u, S) {
     if (u && u.char.skill && u.char.skill.type === 'heal') return '本队无人受伤 · 无需治疗';
-    if (u && u.char.skill && u.char.skill.type === 'weaken') return '敌方攻击已归零';
+    if (u && u.char.skill && u.char.skill.type === 'weaken') {
+      const foes = S ? S.units.filter(x => x.side !== u.side && x.alive) : [];
+      if (foes.length && foes.every(x => x.immuneWeaken)) return '巨兽免疫减攻';
+      if (foes.length && foes.every(x => x.atk <= weakenFloor(x))) return '敌方攻击已降至下限';
+      return '敌方攻击已归零';
+    }
     if (u && u.char.skill && u.char.skill.type === 'stun') return '巨兽免疫禁锢';
     return '当前无法施放';
   }
@@ -234,8 +272,13 @@
         const wounded = allUnits.some(x => sameTeam(x, u) && x.alive && x.hp < x.maxHp);
         if (!wounded) { valid = false; reason = 'no-wounded'; break; }
       } else if (sk.type === 'weaken') {
-        const hasAtk = allUnits.some(x => x.side !== u.side && x.alive && x.atk > 0);
-        if (!hasAtk) { valid = false; reason = 'no-attack'; break; }
+        const foesAll = allUnits.filter(x => x.side !== u.side && x.alive);
+        const canW = foesAll.some(x => canWeakenTarget(x));
+        if (!canW) {
+          valid = false;
+          reason = (foesAll.length && foesAll.every(x => x.immuneWeaken)) ? 'weaken-immune' : 'no-attack';
+          break;
+        }
       } else if (sk.type === 'stun') {
         const canStun = allUnits.some(x => x.side !== u.side && x.alive && x.stun <= 0 && !x.immuneStun);
         if (!canStun) { valid = false; reason = 'no-stun-target'; break; }
@@ -302,7 +345,7 @@
         useful = mine.some(a => a.hp < a.maxHp);
         prio = 93;
       } else if (sk.type === 'weaken') {
-        useful = foes.some(f => f.atk > 0);
+        useful = foes.some(f => canWeakenTarget(f));
         prio = 64;
       } else if (sk.type === 'selfshield') {
         useful = u.shield < 400;
@@ -353,7 +396,8 @@
     if (reason === 'source') return '源石不足：释放技能需要 2 颗源石';
     if (reason === 'no-enemy-source') return '敌方已没有源石可偷，无法施放「我偷」';
     if (reason === 'no-wounded') return '本队没有受伤的角色，暂时无需治疗';
-    if (reason === 'no-attack') return '敌方攻击力均已降为 0，无需再施放「魅惑」';
+    if (reason === 'no-attack') return '敌方攻击力已降至下限，无需再施放「魅惑」';
+    if (reason === 'weaken-immune') return '巨兽免疫减攻，无法对巨兽施放「魅惑」';
     if (reason === 'no-stun-target') return '巨兽免疫禁锢，无需施放「天道意志」';
     if (reason === 'no-skill') return '该角色没有特殊技能';
     return '当前无法选择该技能';
@@ -492,7 +536,7 @@
         if (!u.alive) { status = '已阵亡'; cls = 'dead'; }
         else if (u.stun > 0) { status = '禁锢 · 无法行动'; cls = 'stunned'; }
         else if (!u.char.skill) { status = '无特殊技能'; cls = 'noskill'; }
-        else if (!skillAvailable(S, u)) { status = skillUnavailableText(u); cls = 'noskill'; }
+        else if (!skillAvailable(S, u)) { status = skillUnavailableText(u, S); cls = 'noskill'; }
         else if (S.allyPlan.indexOf(u.uid) >= 0) { status = chipSkillStatus(u); cls = 'selected'; }
       } else if (S.phase === 'result') {
         if (!u.alive) { status = '已阵亡'; cls = 'dead'; }
@@ -701,14 +745,28 @@
    * 战斗状态初始化
    * ============================================================ */
   function makeUnit(side, slot, meta, char, opts) {
-    // 玩家自己的角色使用强化后的生命/攻击；AI 对手、AI 盟军与巨兽使用基础属性（不享受玩家强化）
+    // 玩家自己的角色使用玩家存档强化；段位赛敌方角色使用段位对应强化等级；AI 盟军、普通 AI 与巨兽使用基础属性
     opts = opts || {};
     const team = side === 'ally' ? (opts.team == null ? 0 : opts.team) : null;
     const isPlayerSide = side === 'ally' && team === 0;
-    const allyStats = isPlayerSide && Store.statsOf ? Store.statsOf(char.id) : null;
-    const st = allyStats || { hp: char.hp, atk: char.atk, spd: char.spd, level: 0 };
-    const enh = isPlayerSide && Store.enhanceOf ? Store.enhanceOf(char.id) : { level: 0, maxed: false };
     const isBoss = !!char.isBoss;
+    let enh;
+    if (isPlayerSide && Store.enhanceOf) {
+      enh = Store.enhanceOf(char.id);
+    } else if (side === 'enemy' && !isBoss && opts.enhanceLevel > 0 && D.ENHANCE_RULES && D.ENHANCE_RULES[char.rarity]) {
+      const rule = D.ENHANCE_RULES[char.rarity];
+      const lv = Math.max(0, Math.min(D.ENHANCE_MAX_LEVEL, opts.enhanceLevel | 0));
+      const mult = 1 + (rule.pct * lv) / 100;
+      enh = { level: lv, maxed: lv >= D.ENHANCE_MAX_LEVEL, mult };
+    } else {
+      enh = { level: 0, maxed: false, mult: 1 };
+    }
+    const allyStats = isPlayerSide && Store.statsOf ? Store.statsOf(char.id) : null;
+    const mult = (enh && enh.mult) || (allyStats && allyStats.mult) || 1;
+    const st = allyStats || {
+      hp: Math.round(char.hp * mult), atk: Math.round(char.atk * mult), spd: char.spd,
+      level: enh.level || 0, mult
+    };
     const bossCfg = isBoss && char.beast ? char.beast.boss : null;
     return {
       uid: (side === 'ally' ? 'a' : 'e') + slot,
@@ -716,10 +774,10 @@
       team, teamSlot: opts.teamSlot == null ? slot : opts.teamSlot,
       teamName: opts.teamName || '',
       char, hp: st.hp, maxHp: st.hp, atk: st.atk, baseAtk: st.atk, spd: char.spd,
-      level: enh.level || 0, maxed: !!enh.maxed,
+      level: enh.level || 0, maxed: !!enh.maxed, mult,
       shield: 0, stun: 0, alive: true, acted: false, queued: false,
       dealt: 0, healed: 0, kills: 0,
-      immuneStun: isBoss,
+      immuneStun: isBoss, immuneWeaken: isBoss,
       skillCooldown: bossCfg ? bossCfg.firstRound : 0,
       skillCooldownMax: bossCfg ? bossCfg.cooldown : 0,
       burnTurns: 0, burnValue: 0, burnFrom: null,
@@ -769,12 +827,13 @@
       if (S.bossChar) units.push(makeUnit('enemy', 0, D.SLOTS[3], S.bossChar));
       return units;
     }
+    const enemyEnhanceLevel = (S.enemy && S.enemy.mode === 'ranked') ? (S.enemy.enhanceLevel || 0) : 0;
     for (let slot = 0; slot < 6; slot++) {
       const meta = D.SLOTS[slot];
       const ac = D.getChar(allyTeam[slot]);
       if (ac) units.push(makeUnit('ally', slot, meta, ac, { team: 0, teamSlot: slot }));
       const ec = D.getChar(enemyTeam[slot]);
-      if (ec) units.push(makeUnit('enemy', slot, meta, ec));
+      if (ec) units.push(makeUnit('enemy', slot, meta, ec, { enhanceLevel: enemyEnhanceLevel }));
     }
     return units;
   }
@@ -816,7 +875,7 @@
         else if (c.skill.type === 'selfshield') hintCost = '护盾 ' + c.skill.value;
         else hintCost = '消耗 2 源石';
       }
-      const lvTag = (u.side === 'ally' && u.level > 0) ? '<span class="unit-lv">Lv.' + u.level + '</span>' : '';
+      const lvTag = (u.level > 0) ? '<span class="unit-lv">Lv.' + u.level + '</span>' : '';
       const isMate = !!(S.isRaid && u.side === 'ally' && u.team > 0);
       const isPlayer = isPlayerUnit(S, u);
       const isMultiAlly = !!(multi && u.side === 'ally');
@@ -1249,6 +1308,9 @@
         const plan = u.side === 'ally' ? S.allyPlan : S.enemyPlan;
         if (plan.indexOf(u.uid) >= 0) {
           await performSkill(S, u);
+        } else if (u.char.isBoss) {
+          // 巨兽普通攻击：对敌方所有存活角色同时造成伤害
+          await performBossBasicAttack(S, u);
         } else {
           const tgt = chooseBasicTarget(S, u);
           if (tgt) await performAttack(S, u, tgt);
@@ -1655,9 +1717,63 @@
     FX.shake(6, 200 / sp);
     Audio.play('hit');
 
-    const res = applyDamage(S, target, u.char.atk, u, 'normal');
+    const res = applyDamage(S, target, u.atk, u, 'normal');
     playHitReaction(S, target, res, { color: u.char.c1, big: false });
     await wt(S, 230);
+  }
+
+  /** 巨兽普通攻击：对敌方全体角色同时造成伤害（36 人讨伐战中即命中全部存活联军角色） */
+  async function performBossBasicAttack(S, u) {
+    if (!isActive(S)) return;
+    const sp = S.speed;
+    const targets = aliveEnemiesOf(S, u.side);
+    if (!targets.length) return;
+    const from = unitCenter(S, u);
+
+    setTicker(S, u.char.name + ' 普通攻击 → 敌方全体！', u.side);
+    Audio.play('whoosh');
+    if (u.bodyEl) {
+      try {
+        u.bodyEl.animate([
+          { transform: 'translate(0px,0px) scale(1)' },
+          { transform: 'translate(-22px, 8px) scale(1.04)', offset: 0.34 },
+          { transform: 'translate(-66px, 14px) scale(1.1)', offset: 0.52 },
+          { transform: 'translate(-30px, 8px) scale(1.04)', offset: 0.72 },
+          { transform: 'translate(0px,0px) scale(1)' }
+        ], { duration: 560 / sp, easing: 'cubic-bezier(.22,.8,.28,1)' });
+      } catch (e) { /* noop */ }
+    }
+    FX.flash(u.char.c1, 280 / sp, 0.2);
+    FX.ring(from.x, from.y, { r0: 40, r1: 540, color: u.char.c1, width: 9, life: 0.54 / sp });
+    FX.ring(from.x, from.y, { r0: 20, r1: 360, color: u.char.c2, width: 5, life: 0.44 / sp });
+    FX.burst(from.x, from.y, {
+      count: 26, colors: [u.char.c1, u.char.c2, '#ffffff'], speed: 360,
+      life: 0.62 / sp, size: 6, shapes: ['spark', 'diamond'], jitter: 28
+    });
+    FX.shake(8, 280 / sp);
+    await wt(S, 160);
+    if (!isActive(S)) return;
+
+    const many = targets.length > 12;
+    Audio.play('hit');
+    FX.shake(7, 240 / sp);
+    for (let i = 0; i < targets.length; i++) {
+      if (!isActive(S)) return;
+      const t = targets[i];
+      if (!t.alive) continue;
+      const p = unitCenter(S, t);
+      FX.ring(p.x, p.y, { r0: 14, r1: 88, color: u.char.c1, width: 4, life: 0.36 / sp });
+      FX.burst(p.x, p.y, {
+        count: many ? 5 : 14, colors: [u.char.c1, u.char.c2, '#ffffff'], speed: 230,
+        life: 0.5 / sp, size: 5, shapes: ['spark', 'circle'], jitter: 8
+      });
+      const res = applyDamage(S, t, u.atk, u, 'normal');
+      playHitReaction(S, t, res, { color: u.char.c1, big: false });
+      await wt(S, many ? 24 : 80);
+    }
+    if (!isActive(S)) return;
+    setTicker(S, u.char.name + ' 的普通攻击命中了敌方全体，每个角色受到 ' + u.atk + ' 点伤害！', 'enemy');
+    await wt(S, many ? 240 : 280);
   }
 
   /* ============================================================
@@ -1708,8 +1824,12 @@
   }
 
   async function performSkill(S, u) {
-    const sk = u.char.skill;
-    if (!sk) return;
+    const baseSk = u.char.skill;
+    if (!baseSk) return;
+    // 随角色强化同步放大技能效果：伤害 / 护盾 / 回血与本体强化百分比一致；禁锢延长至最多 2 回合
+    const sk = Object.assign({}, baseSk);
+    sk.baseValue = baseSk.value;
+    sk.value = effectiveSkillValue(u, baseSk);
     const sp = S.speed;
     S.stats.skills[u.side] = (S.stats.skills[u.side] || 0) + 1;
     if (u.char.isBoss) {
@@ -1845,9 +1965,10 @@
     FX.shake(7, 340 / sp);
     Audio.play('heavy');
 
-    t.stun = Math.max(t.stun, 1);
+    const stunTurns = Math.max(1, Math.min(2, Math.round(sk.value || 1)));
+    t.stun = Math.max(t.stun, stunTurns);
     updateUnitDom(S, t);
-    FX.floatText(p.x, p.y - 110, '天道禁锢', 'ft-stun', { duration: 1180, fontSize: 34, rise: 64 });
+    FX.floatText(p.x, p.y - 110, '天道禁锢' + (stunTurns > 1 ? ' ×' + stunTurns : ''), 'ft-stun', { duration: 1180, fontSize: 34, rise: 64 });
     if (t.bodyEl) {
       try {
         t.bodyEl.animate([
@@ -1859,7 +1980,7 @@
     }
     await wt(S, 540);
     if (!isActive(S)) return;
-    setTicker(S, t.char.name + ' 被「天道意志」禁锢 1 回合，下一次行动将被跳过！', u.side);
+    setTicker(S, t.char.name + ' 被「天道意志」禁锢 ' + stunTurns + ' 回合，接下来 ' + stunTurns + ' 次行动将被跳过！', u.side);
     await wt(S, 200);
   }
 
@@ -2096,11 +2217,11 @@
     return pool[0];
   }
 
-  /** 小鬼「魅惑」：随机选择一名攻击力 > 0 的敌人；若全部为 0 则随机存活敌人 */
+  /** 小鬼「魅惑」：随机选择一名可被减攻的敌人（巨兽免疫减攻；我方角色最低降至 100） */
   function weakenTarget(S, u) {
     const foes = aliveEnemiesOf(S, u.side);
     if (!foes.length) return null;
-    const pool = foes.filter(f => f.atk > 0);
+    const pool = foes.filter(f => canWeakenTarget(f));
     return D.pick(pool.length ? pool : foes);
   }
 
@@ -2112,6 +2233,13 @@
     if (!t) return;
     const from = unitCenter(S, u);
     const to = unitCenter(S, t);
+    if (t.immuneWeaken) {
+      setTicker(S, c.name + ' 的「魅惑」对 ' + t.char.name + ' 无效：巨兽免疫减攻！', u.side);
+      FX.floatText(to.x, to.y - 110, '免疫减攻', 'ft-guard', { duration: 950, fontSize: 28, rise: 46 });
+      FX.ring(to.x, to.y, { r0: 84, r1: 50, color: '#bdb6d8', width: 4, life: 0.44 / sp });
+      await wt(S, 520);
+      return;
+    }
     const dir = to.x >= from.x ? 1 : -1;
 
     Audio.play('charge');
@@ -2143,13 +2271,14 @@
     FX.shake(7, 300 / sp);
 
     const before = t.atk;
-    t.atk = Math.max(0, t.atk - sk.value);
+    const floorAtk = weakenFloor(t);
+    t.atk = Math.max(floorAtk, t.atk - sk.value);
     const actual = before - t.atk;
     updateUnitDom(S, t);
     FX.floatText(to.x, to.y - 106, '魅惑', 'ft-charm', { duration: 1050, fontSize: 34, rise: 56 });
-    FX.floatText(to.x, to.y - 58, actual > 0 ? '攻击 -' + actual : '攻击已归零', 'ft-debuff', { duration: 1120, delay: 80, fontSize: 32, rise: 62 });
+    FX.floatText(to.x, to.y - 58, actual > 0 ? '攻击 -' + actual : '攻击已降至下限', 'ft-debuff', { duration: 1120, delay: 80, fontSize: 32, rise: 62 });
     Audio.play('focus');
-    setTicker(S, t.char.name + ' 被「魅惑」· 攻击力 -' + actual + (t.atk === 0 ? '（已降为 0）' : '，当前攻击 ' + t.atk), u.side);
+    setTicker(S, t.char.name + ' 被「魅惑」· 攻击力 -' + actual + (t.atk <= floorAtk ? '（已降至下限 ' + floorAtk + '）' : '，当前攻击 ' + t.atk), u.side);
     await wt(S, 520);
   }
 
@@ -2431,9 +2560,9 @@
         count: many ? 6 : 26, colors: ['#58f0c2', '#c8fff0', '#ffd166', '#ffffff'], speed: 330,
         life: 0.72 / sp, size: 6, shapes: ['spark', 'diamond', 'circle'], jitter: 18
       });
-      // 先削弱攻击力（最低 0），再造成伤害
+      // 先削弱攻击力（我方角色最低降至 100；基础攻击低于 100 者不低于自身基础攻击），再造成伤害
       const beforeAtk = t.atk;
-      if (sk.weaken > 0) t.atk = Math.max(0, t.atk - sk.weaken);
+      if (sk.weaken > 0) t.atk = Math.max(weakenFloor(t), t.atk - sk.weaken);
       const down = beforeAtk - t.atk;
       if (down > 0) {
         updateUnitDom(S, t);
@@ -2966,6 +3095,6 @@
   window.JT.Battle = {
     start, close, abort, resize: resizeBattle,
     getActive: function () { return active; },
-    _debug: { simulatePlan, aiPlan, getSpeed: function () { return prefSpeed; } }
+    _debug: { simulatePlan, aiPlan, effectiveSkillValue, weakenFloor, getSpeed: function () { return prefSpeed; } }
   };
 })();

@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#070612">
   <title>纪堂 2726 · 无限制格斗</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ffd36e'/%3E%3Cstop offset='1' stop-color='%23ff6b6b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0920'/%3E%3Cpath d='M32 8 51 20v24L32 56 13 44V20z' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='m32 19 4 9 9 4-9 4-4 9-4-9-9-4 9-4z' fill='url(%23g)'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles/base.css?v=1.3.1">
-  <link rel="stylesheet" href="styles/screens.css?v=1.3.1">
-  <link rel="stylesheet" href="styles/battle.css?v=1.3.1">
+  <link rel="stylesheet" href="styles/base.css?v=1.3.3">
+  <link rel="stylesheet" href="styles/screens.css?v=1.3.3">
+  <link rel="stylesheet" href="styles/battle.css?v=1.3.3">
 </head>
 <body>
   <!-- ============ SVG ICON SPRITE ============ -->
@@ -237,7 +237,7 @@
             <p><b>十连保底：</b>前 9 抽按基础概率结算；若前 9 抽未出现 SR 及以上，则第 10 抽在 SR 及以上中结算（UR 0.1% / SSR 1.0% / SR 98.9%）。该保底独立于 80/150 抽保底。</p>
             <p><b>SSR 保底：</b>累计 80 抽未出现 SSR 及以上时，第 80 抽必出 SSR。提前抽到 SSR 会清空 SSR 保底计数；抽到 UR 会同时清空 SSR 与 UR 保底计数。</p>
             <p><b>UR 保底：</b>累计 150 抽未出现 UR 时，第 150 抽必出 UR。提前抽到 UR 会清空 UR 保底计数。两种保底计数跨十连累计、永久保留；单抽与十连的每一抽都会计入。</p>
-            <p><b>角色强化：</b>重复卡不再直接分解，而是自动用于强化同名角色：R 每 5 张 +10%、SR 每 3 张 +20%、SSR 每 2 张 +30%、UR 每 1 张 +50% 生命/攻击（加算，每级一次，最多 5 级）。强化 5 次后解锁彩色边框；满级后多余的重复卡按 R 20 / SR 60 / SSR 300 / UR 1500 星钻自动分解。</p>
+            <p><b>角色强化：</b>重复卡不再直接分解，而是自动用于强化同名角色：R 每 5 张 +10%、SR 每 3 张 +20%、SSR 每 2 张 +30%、UR 每 1 张 +50% 生命/攻击（加算，每级一次，最多 5 级）；伤害 / 护盾 / 回血类技能效果按相同百分比同步提升，禁锢类技能提升时长（最多 2 回合）。强化 5 次后解锁彩色边框；满级后多余的重复卡按 R 20 / SR 60 / SSR 300 / UR 1500 星钻自动分解。</p>
           </div>
         </div>
       </div>
@@ -320,7 +320,7 @@
             </button>
             <button class="mode-tab" data-mode="ranked">
               <span class="mt-ico"><svg><use href="#i-spark"></use></svg></span>
-              <span class="mt-text"><b>段位 AI 挑战</b><small>对手仅用 SR / SSR / UR · 胜利 +5 抽并累计胜场</small></span>
+              <span class="mt-text"><b>段位 AI 挑战</b><small>对手仅用 SR / SSR / UR · 强化等级随段位提高 · 胜利 +5 抽并累计胜场</small></span>
               <span class="mt-check"><svg><use href="#i-check"></use></svg></span>
             </button>
           </div>
@@ -358,7 +358,7 @@
           <div class="rule-item"><span class="rule-ico"><svg><use href="#i-crystal"></use></svg></span><div><b>每回合 8 颗源石</b><p>双方每回合开始时各有 8 颗源石，回合结束清零，不累积到下回合。</p></div></div>
           <div class="rule-item"><span class="rule-ico"><svg><use href="#i-spark"></use></svg></span><div><b>技能消耗 2 颗 · 手动指定</b><p>指令阶段点击我方角色或下方指令卡，选择本回合释放技能的角色；其余角色自动普通攻击。</p></div></div>
           <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>投币先手 · 右键定顺位</b><p>每场战斗前投币决定先手方，先手方整队先行；指令阶段右键点击我方角色可按点击顺序置顶出手，再次右键取消，未置顶按先手值排序。</p></div></div>
-          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>抽卡 · 段位 · 幻兽助战</b><p>开局 50 抽；普通与段位 AI 胜利各 +5 抽。讨伐巨兽首通 +10 抽并解锁助战幻兽，每局携带 1 位、每回合可发动 1 次。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>抽卡 · 段位 · 幻兽助战</b><p>开局 50 抽；普通与段位 AI 胜利各 +5 抽。段位赛守关 AI 的强化等级随段位提高（远古 Lv.0 → 苍穹 Lv.5），其生命、攻击与技能同步强化；讨伐巨兽首通 +10 抽并解锁助战幻兽。</p></div></div>
         </div>
       </div>
     </section>
@@ -397,7 +397,7 @@
         <div class="rules-strip raid-rules">
           <div class="rule-item"><span class="rule-ico"><svg><use href="#i-users"></use></svg></span><div><b>1 玩家 + 5 名 AI · 共 36 人</b><p>你指挥自己编队的 6 名角色；5 名 AI 队友各自拥有 6 人队伍（共 30 人）并自动选择技能与目标。每支队伍每回合各自拥有 8 颗源石，治疗 / 护盾 / 增益等技能只对本队角色生效。</p></div></div>
           <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>投币先手 · 右键顺位</b><p>每场战斗开始前投币决定先手方，先手方整队先行；右键点击任意我方角色可按点击顺序置顶出手，未置顶按先手值排序。</p></div></div>
-          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-crystal"></use></svg></span><div><b>本队技能只对本队生效 · 巨兽免疫禁锢</b><p>每支队伍的治疗、护盾、增益与助战技能只对自己队伍的 6 名角色生效，不会作用于其他队伍；巨兽免疫禁锢、按冷却施法，群体技能会命中联军全体。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-crystal"></use></svg></span><div><b>本队技能只对本队生效 · 巨兽强化</b><p>每支队伍的治疗、护盾、增益与助战技能只对自己队伍的 6 名角色生效；三只巨兽均有 54000 生命，免疫禁锢，普通攻击与终极技能都会同时命中敌方全体。</p></div></div>
           <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>首通奖励 · 助战幻兽</b><p>首次击败巨兽解锁其助战形态 + 10 抽（1000 星钻）。助战幻兽属于玩家队伍，每局携带 1 位、每回合可发动 1 次，只对玩家自己的 6 人队伍生效。</p></div></div>
         </div>
       </div>
@@ -405,7 +405,7 @@
   </main>
 
   <footer class="site-footer">
-    <span>纪堂 2726 · 无限制格斗</span><span class="foot-dot"></span><span>6V6 横版卡牌对战</span><span class="foot-dot"></span><span>本地存档，无需联网</span><span class="foot-dot"></span><span id="appVersion">v1.3.1</span>
+    <span>纪堂 2726 · 无限制格斗</span><span class="foot-dot"></span><span>6V6 横版卡牌对战</span><span class="foot-dot"></span><span>本地存档，无需联网</span><span class="foot-dot"></span><span id="appVersion">v1.3.3</span>
   </footer>
 
   <!-- ============ GACHA OVERLAY ============ -->
@@ -521,11 +521,11 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=1.3.1"></script>
-  <script src="js/audio.js?v=1.3.1"></script>
-  <script src="js/store.js?v=1.3.1"></script>
-  <script src="js/fx.js?v=1.3.1"></script>
-  <script src="js/battle.js?v=1.3.1"></script>
-  <script src="js/app.js?v=1.3.1"></script>
+  <script src="js/data.js?v=1.3.3"></script>
+  <script src="js/audio.js?v=1.3.3"></script>
+  <script src="js/store.js?v=1.3.3"></script>
+  <script src="js/fx.js?v=1.3.3"></script>
+  <script src="js/battle.js?v=1.3.3"></script>
+  <script src="js/app.js?v=1.3.3"></script>
 </body>
 </html>

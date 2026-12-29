@@ -740,6 +740,8 @@
 .rb-stats span { display: flex; flex-direction: column; gap: 1px; padding: 7px 9px; border-radius: 11px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .07); }
 .rb-stats i { font-style: normal; font-size: 10px; color: var(--dim); }
 .rb-stats b { font-family: var(--fd); font-size: 17px; font-weight: 800; color: #fff; line-height: 1.2; }
+.rb-basic-note { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; padding: 6px 10px; border-radius: 10px; font-size: 11px; line-height: 1.5; color: #ffd7c4; background: rgba(255, 93, 108, .08); border: 1px solid rgba(255, 110, 130, .22); }
+.rb-basic-note svg { width: 13px; height: 13px; flex: none; color: #ff8a9c; }
 .rb-skill-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
 .rb-skill { display: flex; flex-direction: column; gap: 3px; padding: 11px 12px; border-radius: 14px; background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .08); min-width: 0; }
 .rb-skill.boss { border-color: rgba(255, 93, 108, .32); background: linear-gradient(150deg, rgba(120, 32, 46, .26), rgba(255, 255, 255, .02)); }
@@ -833,6 +835,9 @@
   .raid-boss-panel { flex-direction: column; align-items: center; }
   .rb-info { width: 100%; }
 }
+.cm-skill-eff { margin-top: 8px; padding: 7px 10px; border-radius: 10px; font-size: 12px; line-height: 1.55; color: #d9f6ff; background: rgba(119, 230, 255, .08); border: 1px solid rgba(119, 230, 255, .24); }
+.cm-skill-eff b { color: #fff7d6; font-weight: 900; }
+
 @media (max-width: 900px) {
   .assist-cards, .raid-tabs { grid-template-columns: 1fr; }
   .raid-main-picker { grid-template-columns: 1fr 1fr; }

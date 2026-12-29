@@ -22,7 +22,7 @@
       hp: 1500, atk: 300, spd: 118, img: IMG + 'laobai.jpg',
       c1: '#f6e7b4', c2: '#b9c8ff', glow: 'rgba(246,231,180,.46)',
       quote: '黑白之间，落子无声。',
-      skill: { name: '天道意志', type: 'stun', value: 1, theme: 'tiandao', short: '随机禁锢 1 回合', desc: '随机禁锢 1 名敌方角色，使其 1 回合无法行动。' }
+      skill: { name: '天道意志', type: 'stun', value: 1, theme: 'tiandao', short: '随机禁锢 1 回合（强化最长 2 回合）', desc: '随机禁锢 1 名敌方角色，使其 1 回合无法行动；随角色强化提升禁锢时长，最多不超过 2 回合。' }
     },
     {
       id: 'xizi', name: '戏子', rarity: 'SSR', title: '帷幕守护', role: '群体护盾',
@@ -64,7 +64,7 @@
       hp: 1200, atk: 200, spd: 110, img: IMG + 'xiaogui.jpg',
       c1: '#ff6a9a', c2: '#b07bff', glow: 'rgba(255,106,154,.46)',
       quote: '嘘——别靠太近，会受伤的。',
-      skill: { name: '魅惑', type: 'weaken', value: 100, theme: 'weaken', short: '随机敌人攻击 -100', desc: '随机魅惑 1 名敌人，使其攻击力降低 100 点（持续到战斗结束，最低为 0）。' }
+      skill: { name: '魅惑', type: 'weaken', value: 100, theme: 'weaken', short: '随机敌人攻击 -100', desc: '随机魅惑 1 名敌人，使其攻击力降低 100 点（持续整场；巨兽免疫减攻；我方角色最低降至 100，普通敌人最低为 0）。' }
     },
     {
       id: 'baixiaoke', name: '白小可', rarity: 'SR', title: '温柔守护', role: '单体治疗',
@@ -158,7 +158,7 @@
    *  - 讨伐战：1 名玩家 + 5 名 AI 队友各自携带 6 人队伍（共 36 名角色）共同挑战 1 只巨兽 Boss；玩家指挥自己编队的 6 人，5 支 AI 盟军队伍自动作战。
    *  - 首次击败每只 Boss：解锁该巨兽的助战版 + 10 抽（1000 星钻）。
    *  - 助战版：每局战斗携带 1 位，每回合可发动 1 次助战技能。
-   *  - Boss 免疫禁锢，特殊技能按冷却回合释放，不会频繁施放。
+   *  - Boss 免疫禁锢，特殊技能按冷却回合释放，不会频繁施放；三只巨兽生命均为 54000，普通攻击会对敌方所有角色同时造成伤害。
    */
   const BEASTS = [
     {
@@ -168,7 +168,7 @@
       quote: '纪元终会落幕，而始祖仍在。',
       difficulty: '★★★',
       boss: {
-        hp: 36000, atk: 520, spd: 110, firstRound: 2, cooldown: 3,
+        hp: 54000, atk: 520, spd: 110, firstRound: 2, cooldown: 3,
         skillName: '最终湮灭', skillShort: '全体 600 伤害', value: 600,
         skillDesc: '对所有敌人造成 600 点伤害。', type: 'boss_final', theme: 'boss_final'
       },
@@ -184,7 +184,7 @@
       quote: '终焉不是一瞬间，而是烧不尽的两回合。',
       difficulty: '★★★★',
       boss: {
-        hp: 44000, atk: 460, spd: 104, firstRound: 2, cooldown: 3,
+        hp: 54000, atk: 460, spd: 104, firstRound: 2, cooldown: 3,
         skillName: '灭世火焰', skillShort: '全体 300 + 灼烧 100×2', value: 300, burn: 100, burnTurns: 2,
         skillDesc: '对所有敌人造成 300 点伤害，并附加 2 回合灼烧（每回合结束受到 100 点灼烧伤害）。', type: 'boss_flame', theme: 'boss_flame'
       },
@@ -200,9 +200,9 @@
       quote: '星光不问归途，只问今夜谁在仰望。',
       difficulty: '★★★★★',
       boss: {
-        hp: 52000, atk: 500, spd: 116, firstRound: 3, cooldown: 4,
+        hp: 54000, atk: 500, spd: 116, firstRound: 3, cooldown: 4,
         skillName: '撼天星辰', skillShort: '全体攻击 -100 · 500 伤害', value: 500, weaken: 100,
-        skillDesc: '对所有敌人降低 100 点攻击力（持续整场，最低 0），并对所有敌人（随机 6 名）造成 500 点伤害。', type: 'boss_star', theme: 'boss_star'
+        skillDesc: '对所有敌人降低 100 点攻击力（持续整场；我方角色最低降至 100），并对所有敌人造成 500 点伤害。', type: 'boss_star', theme: 'boss_star'
       },
       assist: {
         name: '星光璀璨', short: '追加玩家队伍本回合 50% 伤害', timing: 'end',
@@ -376,10 +376,29 @@
 
   let aiSerial = 0;
 
+  /** 段位赛 AI 强化等级：随段位提高，远古 Lv.0 → 非凡 Lv.1 → 神圣 Lv.2 → 幻影 Lv.3 → 深渊 Lv.4 → 苍穹 Lv.5 */
+  function rankAIEnhanceLevel(rankTier) {
+    const tier = Math.max(0, Math.min(RANKS.length - 1, (rankTier == null ? 0 : rankTier) | 0));
+    return Math.min(ENHANCE_MAX_LEVEL, tier);
+  }
+
+  /** 按强化等级计算角色属性（适用于 AI 对手 / 展示；玩家使用 Store.statsOf） */
+  function enhancedStatsOf(c, level) {
+    if (!c) return null;
+    const rule = ENHANCE_RULES[c.rarity] || { pct: 0 };
+    const lv = Math.max(0, Math.min(ENHANCE_MAX_LEVEL, (level == null ? 0 : level) | 0));
+    const mult = 1 + (rule.pct * lv) / 100;
+    return {
+      hp: Math.round(c.hp * mult), atk: Math.round(c.atk * mult), spd: c.spd,
+      level: lv, pct: rule.pct, mult, maxed: lv >= ENHANCE_MAX_LEVEL
+    };
+  }
+
   /**
    * 随机生成一个 AI 对手：6 名不重复角色 + 随机站位。
-   * mode = 'normal'：从全部 11 名角色中随机（可能含 R 卡）。
-   * mode = 'ranked'：仅从 SR / SSR / UR 中随机（绝不使用 R 卡）。
+   * mode = 'normal'：从全部 15 名角色中随机（可能含 R 卡），无强化。
+   * mode = 'ranked'：仅从 SR / SSR / UR 中随机（绝不使用 R 卡）；角色强化等级随段位提高（Lv.0 ~ Lv.5），
+   *   每级提升百分比同样按稀有度规则（SR +20% / SSR +30% / UR +50%），生命、攻击与技能效果同步提升。
    */
   function generateAIOpponent(mode, rankTier) {
     mode = mode === 'ranked' ? 'ranked' : 'normal';
@@ -387,7 +406,15 @@
     aiSerial += 1;
     const pool = mode === 'ranked' ? CHARS.filter(c => c.rarity !== 'R') : CHARS;
     const team = shuffle(pool).slice(0, 6).map(c => c.id);
-    const power = teamPower(team);
+    const enhLevel = mode === 'ranked' ? rankAIEnhanceLevel(rankTier) : 0;
+    let hp = 0, atk = 0, spd = 0;
+    team.forEach(id => {
+      const c = getChar(id);
+      if (!c) return;
+      const st = enhancedStatsOf(c, enhLevel);
+      hp += st.hp; atk += st.atk; spd += c.spd;
+    });
+    const power = Math.round(hp + atk * 2.2 + spd * 1.5);
     const threat = threatOfPower(power);
     const baseName = pick(AI_NAMES);
     return {
@@ -395,9 +422,10 @@
       mode,
       rankTier: mode === 'ranked' ? Math.max(0, Math.min(RANKS.length - 1, rankTier | 0)) : null,
       rankName: mode === 'ranked' ? rank.name : null,
+      enhanceLevel: enhLevel,
       name: mode === 'ranked' ? 'AI · ' + rank.name + '守关者' : 'AI · ' + baseName,
       title: mode === 'ranked'
-        ? rank.name + '段位守关 AI · 仅使用 SR / SSR / UR'
+        ? rank.name + '段位守关 AI · 仅使用 SR / SSR / UR · 全员强化 Lv.' + enhLevel
         : pick(AI_TITLES),
       team,
       power,
@@ -415,6 +443,7 @@
     SLOTS, DEFAULT_TEAM, RULES, RANKS, FEATURED,
     getChar, charsByRarity, formatRate, random, randInt, pick, shuffle,
     rollTierBase, rollTierGuaranteed, rollCharOfTier, tierRank,
-    teamPower, teamStats, threatOfPower, getRank, generateAIOpponent
+    teamPower, teamStats, threatOfPower, getRank, generateAIOpponent,
+    rankAIEnhanceLevel, enhancedStatsOf
   };
 })();
