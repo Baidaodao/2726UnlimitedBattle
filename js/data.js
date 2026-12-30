@@ -159,6 +159,131 @@
     }
   ];
 
+  /**
+   * 卡牌对决（普通 / 段位 / 好友联机）规则与《角色卡(4).docx》部署 / 技能花费。
+   * 巨兽讨伐战仍使用旧 6V6 规则，技能数值保持原逻辑不变；本表仅用于卡牌对决模式。
+   */
+  const CARD_COSTS = {
+    beiliya: { deploy: 4, skill: 2 },
+    astaroth: { deploy: 4, skill: 1 },
+    laobai: { deploy: 3, skill: 2 },
+    xizi: { deploy: 3, skill: 2 },
+    qiuzhang: { deploy: 3, skill: 2 },
+    mijindu: { deploy: 3, skill: 1 },
+    nanfeng: { deploy: 2, skill: 1 },
+    c450: { deploy: 2, skill: 1 },
+    ty: { deploy: 2, skill: 1 },
+    xiaogui: { deploy: 2, skill: 1 },
+    baixiaoke: { deploy: 2, skill: 2 },
+    modemingcheng: { deploy: 2, skill: 2 },
+    moyushuijiao: { deploy: 2, skill: 1 },
+    yu: { deploy: 2, skill: 2 },
+    meihelong: { deploy: 2, skill: 1 },
+    zhugan: { deploy: 1, skill: 0 },
+    xushao: { deploy: 1, skill: 0 },
+    gezi: { deploy: 1, skill: 0 },
+    canglao: { deploy: 1, skill: 0 },
+    zhuzhuxia: { deploy: 1, skill: 0 },
+    ggbao: { deploy: 1, skill: 0 }
+  };
+  CHARS.forEach(c => {
+    const cc = CARD_COSTS[c.id] || { deploy: 1, skill: 0 };
+    c.deployCost = cc.deploy;
+    c.skillCost = cc.skill;
+  });
+
+  /** 卡牌对决模式中的技能调整（角色卡 4）：戏子护盾 300、酋长偷 1 颗、南风增加下回合 1 颗 */
+  const CARD_MODE_SKILL_OVERRIDES = {
+    xizi: {
+      name: '大卫戴', type: 'shield', value: 300, short: '全体护盾 300',
+      desc: '为我方所有部署卡牌施加 300 点护盾（可叠加；随强化百分比提升）。'
+    },
+    qiuzhang: {
+      name: '我偷', type: 'steal', value: 1, short: '偷取源石 · 我方下回合 +1 / 敌方下回合 -1',
+      desc: '偷取敌方 1 颗源石：我方下回合源石 +1、敌方下回合源石 -1；偷取数量随强化提升（Lv.0 1 / Lv.1 2 / Lv.2 3 / Lv.3 3 / Lv.4 4 / Lv.5 5）。'
+    },
+    nanfeng: {
+      name: '扣6', type: 'nextsource', value: 1, short: '下回合我方源石 +1',
+      desc: '增加下回合我方 1 颗源石（不占用当前回合额外资源；多张南风可叠加）。'
+    }
+  };
+
+  function cardSkillOf(c) {
+    if (!c || !c.skill) return null;
+    const ov = CARD_MODE_SKILL_OVERRIDES[c.id];
+    return ov ? Object.assign({}, c.skill, ov) : c.skill;
+  }
+
+  const DECK_RULES = {
+    size: 10,
+    maxRarity: { UR: 1, SSR: 2, SR: 3 },
+    boardMax: 7,
+    handMax: 10,
+    playerHp: 10000,
+    firstRoundSources: 2,
+    maxBaseSources: 6,
+    sourceCap: 10,
+    attackSeconds: 30,
+    maxRounds: 30
+  };
+
+  /** 校验牌库：10 张、全部为合法角色、UR ≤ 1、SSR ≤ 2、SR ≤ 3（允许同名重复，剩余由 R 补足） */
+  function validateDeck(deck) {
+    const errors = [];
+    const counts = { UR: 0, SSR: 0, SR: 0, R: 0 };
+    const arr = Array.isArray(deck) ? deck : [];
+    if (arr.length !== DECK_RULES.size) errors.push('牌库必须正好 ' + DECK_RULES.size + ' 张卡牌');
+    arr.forEach((id, i) => {
+      const c = getChar(id);
+      if (!c) { errors.push('第 ' + (i + 1) + ' 张卡牌无效'); return; }
+      counts[c.rarity] += 1;
+    });
+    if (counts.UR > DECK_RULES.maxRarity.UR) errors.push('UR 卡牌最多 ' + DECK_RULES.maxRarity.UR + ' 张');
+    if (counts.SSR > DECK_RULES.maxRarity.SSR) errors.push('SSR 卡牌最多 ' + DECK_RULES.maxRarity.SSR + ' 张');
+    if (counts.SR > DECK_RULES.maxRarity.SR) errors.push('SR 卡牌最多 ' + DECK_RULES.maxRarity.SR + ' 张');
+    return { ok: errors.length === 0 && arr.length === DECK_RULES.size, errors, counts };
+  }
+
+  /** 从已拥有角色自动构造合法 10 张牌库（优先填满 UR 1 / SSR 2 / SR 3，其余用 R 补足；允许重复） */
+  function buildDeckFromOwned(ownedIdList) {
+    const ownedSet = new Set(Array.isArray(ownedIdList) ? ownedIdList : []);
+    let source = CHARS.filter(c => ownedSet.has(c.id));
+    if (!source.length) source = CHARS.filter(c => STARTERS.indexOf(c.id) >= 0);
+    if (!source.length) source = CHARS.slice();
+    const out = [];
+    const limits = DECK_RULES.maxRarity;
+    ['UR', 'SSR', 'SR'].forEach(rarity => {
+      const pool = source.filter(c => c.rarity === rarity);
+      if (!pool.length) return;
+      for (let i = 0; i < limits[rarity]; i++) out.push(pool[i % pool.length].id);
+    });
+    const rPool = source.filter(c => c.rarity === 'R');
+    let ri = 0;
+    while (out.length < DECK_RULES.size && rPool.length) {
+      out.push(rPool[ri % rPool.length].id);
+      ri += 1;
+    }
+    let guard = 0;
+    while (out.length < DECK_RULES.size && source.length && guard < 200) {
+      const c = source[guard % source.length];
+      guard += 1;
+      const cnt = out.reduce((n, id) => n + (getChar(id) && getChar(id).rarity === c.rarity ? 1 : 0), 0);
+      if (c.rarity !== 'R' && cnt >= limits[c.rarity]) continue;
+      out.push(c.id);
+    }
+    return out.slice(0, DECK_RULES.size);
+  }
+
+  /** AI 对手牌库：固定 1 UR + 2 SSR + 3 SR + 4 R（随机角色与顺序，允许同名重复） */
+  function generateAIDeck() {
+    const deck = [];
+    [['UR', 1], ['SSR', 2], ['SR', 3], ['R', 4]].forEach(pair => {
+      const pool = CHARS.filter(c => c.rarity === pair[0]);
+      for (let i = 0; i < pair[1]; i++) deck.push(pool[randInt(pool.length)].id);
+    });
+    return shuffle(deck);
+  }
+
   const CHAR_MAP = {};
   CHARS.forEach((c, i) => { c.order = i; c.rate = 0; CHAR_MAP[c.id] = c; });
 
@@ -438,26 +563,27 @@
   }
 
   /**
-   * 随机生成一个 AI 对手：6 名不重复角色 + 随机站位。
-   * mode = 'normal'：从全部 21 名角色中随机（可能含 R 卡），无强化。
-   * mode = 'ranked'：仅从 SR / SSR / UR 中随机（绝不使用 R 卡）；角色强化等级随段位提高（Lv.0 ~ Lv.5），
-   *   每级提升百分比同样按稀有度规则（SR +20% / SSR +30% / UR +50%），生命、攻击与技能效果同步提升。
+   * 随机生成一个 AI 对手：
+   *  - 卡牌对决模式（normal / ranked）使用合法 10 张牌库（1 UR / 2 SSR / 3 SR / 4 R，允许同名重复）；
+   *  - 保留 6 人 team 字段用于巨兽讨伐战 AI 队友/旧逻辑兼容；
+   *  - 段位 AI 强化等级随段位提高（Lv.0~Lv.5），每级提升按角色稀有度计算，生命、攻击与技能同步强化。
    */
   function generateAIOpponent(mode, rankTier) {
     mode = mode === 'ranked' ? 'ranked' : 'normal';
     const rank = getRank(rankTier == null ? 0 : rankTier);
     aiSerial += 1;
+    const enhLevel = mode === 'ranked' ? rankAIEnhanceLevel(rankTier) : 0;
+    const deck = generateAIDeck();
+    // 讨伐战 AI 队友沿用 6 名不重复角色
     const pool = mode === 'ranked' ? CHARS.filter(c => c.rarity !== 'R') : CHARS;
     const team = shuffle(pool).slice(0, 6).map(c => c.id);
-    const enhLevel = mode === 'ranked' ? rankAIEnhanceLevel(rankTier) : 0;
-    let hp = 0, atk = 0, spd = 0;
-    team.forEach(id => {
+    const powerRaw = deck.reduce((sum, id) => {
       const c = getChar(id);
-      if (!c) return;
+      if (!c) return sum;
       const st = enhancedStatsOf(c, enhLevel);
-      hp += st.hp; atk += st.atk; spd += c.spd;
-    });
-    const power = Math.round(hp + atk * 2.2 + spd * 1.5);
+      return sum + st.hp + st.atk * 2.2 + c.spd * 1.5;
+    }, 0);
+    const power = Math.round((powerRaw / DECK_RULES.size) * 6);
     const threat = threatOfPower(power);
     const baseName = pick(AI_NAMES);
     return {
@@ -468,8 +594,9 @@
       enhanceLevel: enhLevel,
       name: mode === 'ranked' ? 'AI · ' + rank.name + '守关者' : 'AI · ' + baseName,
       title: mode === 'ranked'
-        ? rank.name + '段位守关 AI · 仅使用 SR / SSR / UR · 全员强化 Lv.' + enhLevel
-        : pick(AI_TITLES),
+        ? rank.name + '段位守关 AI · 牌库 1 UR / 2 SSR / 3 SR / 4 R · 全员强化 Lv.' + enhLevel
+        : '牌库 1 UR / 2 SSR / 3 SR / 4 R · 无强化',
+      deck,
       team,
       power,
       threat,
@@ -480,6 +607,7 @@
   window.JT = window.JT || {};
   window.JT.Data = {
     CHARS, CHAR_MAP, TIERS, TIER_ORDER, TIER_RATES, TIER_COUNTS, DUP_REFUND,
+    CARD_COSTS, CARD_MODE_SKILL_OVERRIDES, DECK_RULES, cardSkillOf, validateDeck, buildDeckFromOwned, generateAIDeck,
     ENHANCE_RULES, ENHANCE_MAX_LEVEL, PITY, REDEEM_CODES,
     BEASTS, BEAST_MAP, makeBossChar,
     SUMMON_COST, CRYSTALS_PER_PULL, INITIAL_PULLS, INITIAL_CRYSTALS, STARTERS,

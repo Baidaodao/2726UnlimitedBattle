@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -6,9 +6,10 @@
   <meta name="theme-color" content="#070612">
   <title>纪堂 2726 · 无限制格斗</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ffd36e'/%3E%3Cstop offset='1' stop-color='%23ff6b6b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0920'/%3E%3Cpath d='M32 8 51 20v24L32 56 13 44V20z' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='m32 19 4 9 9 4-9 4-4 9-4-9-9-4 9-4z' fill='url(%23g)'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles/base.css?v=1.6.0">
-  <link rel="stylesheet" href="styles/screens.css?v=1.6.0">
-  <link rel="stylesheet" href="styles/battle.css?v=1.6.0">
+  <link rel="stylesheet" href="styles/base.css?v=2.1.0">
+  <link rel="stylesheet" href="styles/screens.css?v=2.1.0">
+  <link rel="stylesheet" href="styles/cardbattle.css?v=2.1.0">
+  <link rel="stylesheet" href="styles/battle.css?v=2.1.0">
 </head>
 <body>
   <!-- ============ SVG ICON SPRITE ============ -->
@@ -50,6 +51,7 @@
       <button class="nav-btn active" data-go="home"><span>大厅</span></button>
       <button class="nav-btn" data-go="gacha"><span>抽卡</span></button>
       <button class="nav-btn" data-go="roster"><span>角色</span></button>
+      <button class="nav-btn" data-go="deck"><span>牌库</span></button>
       <button class="nav-btn" data-go="formation"><span>编队</span></button>
       <button class="nav-btn" data-go="raid"><span>讨伐</span></button>
       <button class="nav-btn" data-go="pvp"><span>联机</span></button>
@@ -77,12 +79,12 @@
       <div class="home-inner">
         <div class="home-hero">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="pulse-dot"></span> 6V6 横版卡牌对战 · 随机 AI 对手</div>
+            <div class="eyebrow"><span class="pulse-dot"></span> 卡牌对决 · 10000 生命 · 十张牌库</div>
             <h1 class="hero-title">
               <span class="title-cn">纪堂 <em>2726</em></span>
               <span class="title-sub">无限制格斗</span>
             </h1>
-            <p class="hero-desc">集结 21 位风格迥异的斗士，携三幻兽助战踏上横版星界战场。每场战斗投币定先手、右键定出手顺位；每回合 8 颗源石、每个技能消耗 2 颗——由你亲自指定谁来完成致命一击。</p>
+            <p class="hero-desc">集结 21 位风格迥异的斗士，构筑 10 张牌库踏上卡牌对决：双方 10000 生命，源石从 2 逐回合成长到 6，先手部署、后手部署，30 秒攻击调整——清空敌方场上卡牌后才能攻击玩家。巨兽讨伐战仍保留 36 人横版联军玩法。</p>
             <div class="hero-actions">
               <button class="btn btn-primary btn-lg" data-go="prep">
                 <svg><use href="#i-arena"></use></svg> 开始对决 <svg class="btn-arrow"><use href="#i-arrow"></use></svg>
@@ -92,9 +94,9 @@
               </button>
             </div>
             <div class="hero-chips">
-              <span class="hchip"><b>6V6</b> 横版战场</span>
-              <span class="hchip"><b>8</b> 源石 / 回合</span>
-              <span class="hchip"><b>2</b> 源石 / 技能</span>
+              <span class="hchip"><b>10000</b> 玩家生命</span>
+              <span class="hchip"><b>2 → 6</b> 源石成长</span>
+              <span class="hchip"><b>10</b> 张牌库 · 放回抽取</span>
               <span class="hchip hchip-ur"><b>UR 0.5%</b> 双 UR 降临</span>
             </div>
           </div>
@@ -115,7 +117,7 @@
               <div class="hv-info">
                 <h3 id="hvName">贝利亚</h3>
                 <p id="hvTitle">神临降世</p>
-                <div class="hv-stats"><span>HP <b id="hvHp">2000</b></span><span>ATK <b id="hvAtk">500</b></span><span>先手 <b id="hvSpd">108</b></span></div>
+                <div class="hv-stats"><span>HP <b id="hvHp">2000</b></span><span>ATK <b id="hvAtk">800</b></span><span>先手 <b id="hvSpd">108</b></span></div>
               </div>
               <div class="hv-skill">
                 <span class="hv-skill-label">特殊技能 · 2 源石</span>
@@ -153,14 +155,14 @@
             <div class="mode-txt"><span class="mode-kicker">GACHA · 星临召唤</span><h3>抽卡招募</h3><p>UR 0.5% / SSR 2% / SR 10% / R 87.5%，十连必得 SR 及以上。</p></div>
             <span class="mode-go"><svg><use href="#i-arrow"></use></svg></span>
           </article>
-          <article class="mode-card mode-team" data-go="formation" tabindex="0" role="button">
-            <div class="mode-ico"><svg><use href="#i-grid"></use></svg></div>
-            <div class="mode-txt"><span class="mode-kicker">FORMATION · 六人编队</span><h3>排兵布阵</h3><p>前中后三排自由布置，用坦克卡住前排，让核心输出安心站桩。</p></div>
+          <article class="mode-card mode-team" data-go="deck" tabindex="0" role="button">
+            <div class="mode-ico"><svg><use href="#i-cards"></use></svg></div>
+            <div class="mode-txt"><span class="mode-kicker">DECK · 十张牌库</span><h3>构筑牌库</h3><p>10 张卡牌：最多 1 UR / 2 SSR / 3 SR，其余由 R 补足；放回抽取，按费用部署。</p></div>
             <span class="mode-go"><svg><use href="#i-arrow"></use></svg></span>
           </article>
           <article class="mode-card mode-battle" data-go="prep" tabindex="0" role="button">
             <div class="mode-ico"><svg><use href="#i-arena"></use></svg></div>
-            <div class="mode-txt"><span class="mode-kicker">BATTLE · 随机 AI 对手</span><h3>无限制对决</h3><p>每回合 8 源石，手动指定技能释放者，在横版战场上观看全动画对决。</p></div>
+            <div class="mode-txt"><span class="mode-kicker">CARD BATTLE · 10000 生命对决</span><h3>卡牌对决</h3><p>每回合源石 2→6，先手部署、后手部署，30 秒攻击调整；清空敌方场上卡牌后才能攻击玩家。</p></div>
             <span class="mode-go"><svg><use href="#i-arrow"></use></svg></span>
           </article>
         </div>
@@ -270,8 +272,8 @@
     <section class="screen" id="screen-formation" data-screen="formation">
       <div class="screen-inner">
         <div class="screen-head">
-          <div><div class="eyebrow"><span class="pulse-dot"></span> TEAM FORMATION</div><h2 class="screen-title">编队</h2><p class="screen-sub">最多上阵 6 名角色。先点左侧角色，再点阵位放置；点击已上阵角色可调整位置。</p></div>
-          <div class="formation-tip"><svg><use href="#i-shield"></use></svg><span>敌方普通攻击会优先选择<b>最靠前排</b>的存活角色，把高血量斗士放在前排更稳妥。</span></div>
+          <div><div class="eyebrow"><span class="pulse-dot"></span> RAID FORMATION</div><h2 class="screen-title">讨伐编队</h2><p class="screen-sub">仅用于巨兽讨伐战的 6 人队伍编成。卡牌对决（普通 / 段位 / 好友联机）请前往「牌库」构筑 10 张牌库。</p></div>
+          <div class="formation-tip"><svg><use href="#i-shield"></use></svg><span>讨伐战玩法保持不变：最多上阵 6 名角色，高血量斗士放在前排更稳妥；其他对战模式使用 10 张牌库。</span></div>
         </div>
         <div class="formation-layout">
           <aside class="panel formation-pool">
@@ -300,8 +302,45 @@
             <div class="formation-summary" id="formationSummary"></div>
             <div class="formation-actions">
               <button class="btn btn-secondary" data-go="roster"><svg><use href="#i-users"></use></svg> 查看图鉴</button>
-              <button class="btn btn-primary" data-go="prep"><svg><use href="#i-arena"></use></svg> 保存编队 · 前往出击</button>
+              <button class="btn btn-primary" data-go="raid"><svg><use href="#i-arena"></use></svg> 保存编队 · 前往讨伐</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== DECK BUILDER ===== -->
+    <section class="screen" id="screen-deck" data-screen="deck">
+      <div class="screen-inner">
+        <div class="screen-head">
+          <div><div class="eyebrow"><span class="pulse-dot"></span> DECK BUILDER · 卡牌对决牌库</div><h2 class="screen-title">牌库构筑</h2><p class="screen-sub">牌库正好 10 张：最多携带 1 张 UR、2 张 SSR、3 张 SR，其余由 R 卡补足；允许同名重复（重复卡可提高放回抽取权重）。普通 / 段位 / 好友联机均使用此牌库。</p></div>
+          <div class="deck-head-badge"><span>牌库规则</span><b>10 张 · 放回抽取</b><small>UR≤1 · SSR≤2 · SR≤3 · 其余 R</small></div>
+        </div>
+        <div class="deck-layout">
+          <div class="panel deck-panel">
+            <div class="prep-panel-head">
+              <div><span class="eyebrow">MY DECK</span><h3>我的牌库 <em id="deckCountLabel">0 / 10</em></h3></div>
+              <div class="deck-tools">
+                <button class="btn btn-mini btn-secondary" id="btnDeckAuto" type="button"><svg><use href="#i-spark"></use></svg> 自动填充</button>
+                <button class="btn btn-mini btn-ghost" id="btnDeckClear" type="button">清空</button>
+              </div>
+            </div>
+            <div class="deck-caps" id="deckCaps"></div>
+            <div class="deck-slots" id="deckSlots"></div>
+            <div class="prep-warning hidden" id="deckWarning"></div>
+            <div class="deck-status" id="deckStatus"></div>
+            <div class="deck-actions">
+              <button class="btn btn-secondary" type="button" id="btnDeckRoster"><svg><use href="#i-users"></use></svg> 查看图鉴</button>
+              <button class="btn btn-primary" type="button" id="btnDeckGoPrep"><svg><use href="#i-arena"></use></svg> 保存牌库 · 前往出击</button>
+            </div>
+            <p class="deck-note">点击右侧已拥有角色加入牌库；同名角色可重复加入（受稀有度上限限制）。点击左侧空位或卡牌右上角「×」移除。牌库达到 10 张且符合上限时自动保存。</p>
+          </div>
+          <div class="panel deck-pool-panel">
+            <div class="prep-panel-head">
+              <div><span class="eyebrow">OWNED CARDS</span><h3>已拥有角色 <em id="deckPoolCount"></em></h3></div>
+              <span class="pool-selected" id="deckPoolTag">点击加入牌库</span>
+            </div>
+            <div class="deck-pool" id="deckPool"></div>
           </div>
         </div>
       </div>
@@ -311,18 +350,18 @@
     <section class="screen" id="screen-prep" data-screen="prep">
       <div class="screen-inner">
         <div class="screen-head">
-          <div><div class="eyebrow"><span class="pulse-dot"></span> BATTLE LOBBY</div><h2 class="screen-title">出击准备</h2><p class="screen-sub">挑战随机配队的普通 AI 赢取抽卡次数，或向不使用 R 卡的段位 AI 发起晋级挑战。</p></div>
+          <div><div class="eyebrow"><span class="pulse-dot"></span> CARD BATTLE LOBBY</div><h2 class="screen-title">出击准备</h2><p class="screen-sub">卡牌对决：双方 10000 生命、10 张牌库、源石 2→6、先手部署 / 后手部署、30 秒攻击调整。巨兽讨伐战玩法不变，请从「讨伐」进入。</p></div>
         </div>
         <div class="prep-mode-row">
           <div class="mode-tabs" id="battleModeTabs">
             <button class="mode-tab active" data-mode="normal">
               <span class="mt-ico"><svg><use href="#i-users"></use></svg></span>
-              <span class="mt-text"><b>普通 AI 对决</b><small>随机配队，可含 R 卡 · 胜利 +5 抽</small></span>
+              <span class="mt-text"><b>普通 AI 对决</b><small>卡牌对决 · 双方 10000 生命 · 胜利 +5 抽</small></span>
               <span class="mt-check"><svg><use href="#i-check"></use></svg></span>
             </button>
             <button class="mode-tab" data-mode="ranked">
               <span class="mt-ico"><svg><use href="#i-spark"></use></svg></span>
-              <span class="mt-text"><b>段位 AI 挑战</b><small>对手仅用 SR / SSR / UR · 强化等级随段位提高 · 胜利 +5 抽并累计胜场</small></span>
+              <span class="mt-text"><b>段位 AI 挑战</b><small>牌库 1 UR / 2 SSR / 3 SR / 4 R · 强化等级随段位提高 · 胜利 +5 抽并累计胜场</small></span>
               <span class="mt-check"><svg><use href="#i-check"></use></svg></span>
             </button>
           </div>
@@ -331,25 +370,24 @@
           </div>
         </div>
         <div class="rank-strip panel" id="rankStrip"></div>
-        <div class="assist-strip panel" id="assistStrip"></div>
         <div class="prep-layout">
           <div class="panel my-panel">
             <div class="prep-panel-head">
-              <div><span class="eyebrow">MY SQUAD</span><h3>我的出战阵容</h3></div>
-              <button class="btn btn-mini btn-secondary" id="btnPrepEdit"><svg><use href="#i-grid"></use></svg> 调整编队</button>
+              <div><span class="eyebrow">MY DECK · 10 CARDS</span><h3>我的出战牌库</h3></div>
+              <button class="btn btn-mini btn-secondary" id="btnPrepEdit"><svg><use href="#i-cards"></use></svg> 调整牌库</button>
             </div>
-            <div class="prep-lineup my-lineup" id="myLineup"></div>
+            <div class="deck-mini-grid" id="myLineup"></div>
             <div class="my-stats" id="myStats"></div>
             <div class="prep-warning hidden" id="prepWarning"></div>
-            <button class="btn btn-primary btn-xl" id="btnBattleStart"><svg><use href="#i-arena"></use></svg> 开始 6V6 对决 <svg class="btn-arrow"><use href="#i-arrow"></use></svg></button>
+            <button class="btn btn-primary btn-xl" id="btnBattleStart"><svg><use href="#i-arena"></use></svg> 开始卡牌对决 <svg class="btn-arrow"><use href="#i-arrow"></use></svg></button>
           </div>
           <div class="panel ai-panel">
             <div class="ai-head">
               <div class="ai-avatar"><svg><use href="#i-robot"></use></svg></div>
-              <div class="ai-id"><span class="eyebrow">RANDOM AI OPPONENT</span><h3 id="aiName">AI · 星海棋手</h3><p id="aiTitle">随机配队 · 即时生成</p></div>
+              <div class="ai-id"><span class="eyebrow">AI DECK OPPONENT</span><h3 id="aiName">AI · 星海棋手</h3><p id="aiTitle">牌库 10 张 · 即时生成</p></div>
               <div class="ai-threat" id="aiThreat"><span>威胁</span><b>A</b></div>
             </div>
-            <div class="prep-lineup ai-lineup" id="aiLineup"></div>
+            <div class="deck-mini-grid" id="aiLineup"></div>
             <div class="ai-foot">
               <span class="ai-power" id="aiPower">敌方战力 0</span>
               <button class="btn btn-mini btn-secondary" id="btnRerollAI"><svg><use href="#i-dice"></use></svg> 换个对手</button>
@@ -357,10 +395,10 @@
           </div>
         </div>
         <div class="rules-strip">
-          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-crystal"></use></svg></span><div><b>每回合 8 颗源石</b><p>双方每回合开始时各有 8 颗源石，回合结束清零，不累积到下回合。</p></div></div>
-          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-spark"></use></svg></span><div><b>技能消耗 2 颗 · 手动指定</b><p>指令阶段点击我方角色或下方指令卡，选择本回合释放技能的角色；其余角色自动普通攻击。</p></div></div>
-          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>投币先手 · 右键定顺位</b><p>每场战斗前投币决定先手方，先手方整队先行；指令阶段右键点击我方角色可按点击顺序置顶出手，再次右键取消，未置顶按先手值排序。</p></div></div>
-          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>抽卡 · 段位 · 幻兽助战</b><p>开局 50 抽；普通与段位 AI 胜利各 +5 抽。段位赛守关 AI 的强化等级随段位提高（远古 Lv.0 → 苍穹 Lv.5），其生命、攻击与技能同步强化；讨伐巨兽首通 +10 抽并解锁助战幻兽。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-users"></use></svg></span><div><b>10000 生命 · 卡牌阻挡</b><p>双方初始 10000 生命；敌方场上有卡牌时只能攻击卡牌，敌方场上卡牌全部被消灭后普通攻击才能打到敌方玩家，玩家生命归零失败。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-crystal"></use></svg></span><div><b>源石 2 → 6 · 部署与技能</b><p>第 1 回合 2 颗源石，之后每回合基础 +1，最多 6 颗；部署与技能花费按《角色卡(4).docx》：R 1 费 / SR 2 费 / SSR 3 费 / UR 4 费，技能 1–2 费。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>先后手部署 · 30 秒攻击调整</b><p>每回合先手方先部署，再由后手方部署；随后进入 30 秒攻击调整阶段，双方选择卡牌是否使用特殊技能、出手顺序与集火目标。</p></div></div>
+          <div class="rule-item"><span class="rule-ico"><svg><use href="#i-cards"></use></svg></span><div><b>10 张牌库 · 放回抽取</b><p>开局抽 4 张，之后每回合抽 2 张（放回抽取）；牌库最多 1 UR / 2 SSR / 3 SR，其余 R。每张牌每回合行动一次：使用技能或普通攻击；先手方第 1 张、后手方第 1 张…交替行动。</p></div></div>
         </div>
       </div>
     </section>
@@ -412,7 +450,7 @@
           <div>
             <div class="eyebrow"><span class="pulse-dot"></span> FRIEND PVP · P2P 好友切磋</div>
             <h2 class="screen-title">好友联机切磋</h2>
-            <p class="screen-sub">和好友输入同一个房间号即可实时对战：双方各自使用当前编队与强化属性，同时暗选技能与集火目标，双方提交后统一结算。仅限好友之间娱乐切磋，不发放星钻，不计段位与战绩。</p>
+            <p class="screen-sub">和好友输入同一个房间号即可实时进行卡牌对决：双方各自使用 10 张牌库与强化属性，10000 生命、源石 2→6、先手部署 / 后手部署、30 秒攻击调整。仅限好友之间娱乐切磋，不发放星钻，不计段位与战绩。</p>
           </div>
           <div class="pvp-head-badge"><span>P2P 直连</span><b>零服务器</b><small>PeerJS 免费信令 · 房间数据点对点传输</small></div>
         </div>
@@ -421,13 +459,13 @@
           <div class="pvp-grid">
             <div class="panel pvp-profile-panel">
               <div class="prep-panel-head">
-                <div><span class="eyebrow">MY LOADOUT</span><h3>我的昵称与出战阵容</h3></div>
-                <button class="btn btn-mini btn-secondary" id="btnPvpEditTeam" type="button"><svg><use href="#i-grid"></use></svg> 去编队调整</button>
+                <div><span class="eyebrow">MY DECK</span><h3>我的昵称与出战牌库</h3></div>
+                <button class="btn btn-mini btn-secondary" id="btnPvpEditTeam" type="button"><svg><use href="#i-cards"></use></svg> 去调整牌库</button>
               </div>
               <label class="pvp-nick-field"><span>联机昵称</span><input id="pvpNick" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="输入昵称"></label>
               <div class="pvp-team" id="pvpMyTeam"></div>
               <div class="pvp-warning hidden" id="pvpTeamWarn"></div>
-              <p class="pvp-note">出战阵容取自「编队」页面；强化等级取自本地存档，按你的强化等级直接参与联机战斗（生命、攻击与技能同步生效）。</p>
+              <p class="pvp-note">出战牌库取自「牌库」页面（10 张：UR≤1 / SSR≤2 / SR≤3，其余 R）；强化等级取自本地存档，按你的强化等级直接参与联机战斗（生命、攻击与技能同步生效）。</p>
             </div>
             <div class="pvp-connect-col">
               <div class="panel pvp-create-panel">
@@ -452,10 +490,10 @@
             </div>
           </div>
           <div class="rules-strip pvp-rules">
-            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-users"></use></svg></span><div><b>同一房号 · 好友对战</b><p>一方创建房间得到 6 位房号，另一方输入相同房号加入；连接建立后双方交换昵称、出战 6 人与各自强化等级。</p></div></div>
-            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-spark"></use></svg></span><div><b>强化属性直接生效</b><p>双方各自使用自己的编队与强化等级（Lv.0–5），生命、攻击与技能效果都会同步生效；联机采用双方对称的减攻下限与排序规则。</p></div></div>
-            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>同时暗选 · 30 秒倒计时</b><p>每回合双方同时选择技能与集火目标并提交，看不到对方选择；双方都提交（或超时自动普通攻击）后公开指令，并按相同随机种子结算，双方结果一致。</p></div></div>
-            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>纯切磋 · 无奖励</b><p>不发放星钻与抽卡次数，不计普通 / 段位战绩，不影响抽卡保底与本地存档；返回房间后双方再次准备即可再来一局。</p></div></div>
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-users"></use></svg></span><div><b>同一房号 · 卡牌对决</b><p>一方创建房间得到 6 位房号，另一方输入相同房号加入；连接建立后双方交换昵称、10 张牌库与各自强化等级，随后进行 10000 生命的卡牌对决。</p></div></div>
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-spark"></use></svg></span><div><b>强化属性直接生效</b><p>双方各自使用自己的牌库与强化等级（Lv.0–5），部署花费与技能花费按《角色卡(4).docx》，生命、攻击与技能效果都会同步生效。</p></div></div>
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-dice"></use></svg></span><div><b>先手部署 · 30 秒攻击调整</b><p>每回合先手方先部署、后手方再部署；随后双方在 30 秒内选择技能、出手顺序与集火目标并提交，看不到对方选择；超时自动提交普通攻击。</p></div></div>
+            <div class="rule-item"><span class="rule-ico"><svg><use href="#i-gem"></use></svg></span><div><b>纯切磋 · 无奖励</b><p>双方按相同种子与相同指令序列在本地结算，结果完全一致；不发放星钻与抽卡次数，不计普通 / 段位战绩，不影响抽卡保底与本地存档。</p></div></div>
           </div>
         </div>
 
@@ -469,7 +507,7 @@
             <div class="panel pvp-team-panel me">
               <div class="pvp-player-head">
                 <div class="pvp-ava-tag me">我</div>
-                <div class="pvp-player-id"><h3 id="pvpMeName">玩家</h3><small>使用自己的编队与强化</small></div>
+                <div class="pvp-player-id"><h3 id="pvpMeName">玩家</h3><small>使用自己的牌库与强化</small></div>
                 <span class="pvp-ready-badge" id="pvpMeReady">未准备</span>
               </div>
               <div class="pvp-team" id="pvpRoomMeTeam"></div>
@@ -478,7 +516,7 @@
             <div class="panel pvp-team-panel opp">
               <div class="pvp-player-head">
                 <div class="pvp-ava-tag opp">友</div>
-                <div class="pvp-player-id"><h3 id="pvpOppName">等待好友加入…</h3><small>对方使用自己的编队与强化</small></div>
+                <div class="pvp-player-id"><h3 id="pvpOppName">等待好友加入…</h3><small>对方使用自己的牌库与强化</small></div>
                 <span class="pvp-ready-badge" id="pvpOppReady">未就位</span>
               </div>
               <div class="pvp-team" id="pvpOppTeam"></div>
@@ -495,7 +533,7 @@
   </main>
 
   <footer class="site-footer">
-    <span>纪堂 2726 · 无限制格斗</span><span class="foot-dot"></span><span>6V6 横版卡牌对战</span><span class="foot-dot"></span><span>单机离线可玩 · 好友联机需联网</span><span class="foot-dot"></span><span id="appVersion">v1.6.0</span>
+    <span>纪堂 2726 · 无限制格斗</span><span class="foot-dot"></span><span>卡牌对决 · 巨兽讨伐</span><span class="foot-dot"></span><span>单机离线可玩 · 好友联机需联网</span><span class="foot-dot"></span><span id="appVersion">v2.1.0</span>
   </footer>
 
   <!-- ============ GACHA OVERLAY ============ -->
@@ -511,7 +549,58 @@
   <!-- ============ TOASTS ============ -->
   <div class="toast-root" id="toastRoot" aria-live="polite"></div>
 
-  <!-- ============ BATTLE ============ -->
+  <!-- ============ CARD BATTLE (normal / ranked / friend) ============ -->
+  <div class="cb-root hidden" id="cardBattle" aria-hidden="true">
+    <div class="cb-bg"></div>
+    <header class="cb-top">
+      <div class="cb-brand"><span>卡牌对决</span><b id="cbModeTag">普通 AI 对决</b></div>
+      <div class="cb-round-box"><span>回合</span><b id="cbRound">0</b></div>
+      <div class="cb-phase" id="cbPhase">准备阶段</div>
+      <div class="cb-timer hidden" id="cbTimer"><span>攻击调整</span><b id="cbTimerNum">30</b><small>秒</small></div>
+      <div class="cb-top-actions">
+        <button class="cb-util" id="cbSpeed" type="button" title="切换结算动画速度">×1</button>
+        <button class="cb-util cb-danger" id="cbRetreat" type="button">撤退</button>
+      </div>
+    </header>
+    <main class="cb-main">
+      <section class="cb-side opp" id="cbOppSide">
+        <div class="cb-bar-slot" id="cbOppBar"></div>
+        <div class="cb-hand opp" id="cbOppHand"></div>
+        <div class="cb-board opp" id="cbOppBoard"></div>
+      </section>
+      <div class="cb-mid">
+        <div class="cb-banner" id="cbBanner"></div>
+        <div class="cb-wait hidden" id="cbWait"></div>
+        <div class="cb-log" id="cbLog"></div>
+      </div>
+      <section class="cb-side me" id="cbMeSide">
+        <div class="cb-board me" id="cbMeBoard"></div>
+        <div class="cb-bar-slot" id="cbMeBar"></div>
+        <div class="cb-hand me" id="cbMeHand"></div>
+        <div class="cb-controls" id="cbControls"></div>
+      </section>
+    </main>
+    <div class="cb-vfx-layer" id="cbVfxLayer" aria-hidden="true"></div>
+    <div class="cb-flash" id="cbFlash" aria-hidden="true"></div>
+    <div class="cb-coin hidden" id="cbCoin" aria-hidden="true">
+      <div class="cb-coin-panel">
+        <div class="cb-coin-kicker">COIN TOSS · 先手判定</div>
+        <div class="cb-coin-title">投币决定先手方</div>
+        <div class="cb-coin-wrap">
+          <div class="cb-coin-shadow"></div>
+          <div class="cb-coin3d" id="cbCoin3d">
+            <div class="cb-coin-face cb-coin-front"><i>我</i><em>我方先手</em></div>
+            <div class="cb-coin-face cb-coin-back"><i>对</i><em>对手先手</em></div>
+          </div>
+        </div>
+        <div class="cb-coin-sub" id="cbCoinSub">金币旋转中… 决定本场先手阵营</div>
+        <div class="cb-coin-result" id="cbCoinResult"></div>
+      </div>
+    </div>
+    <div class="cb-result hidden" id="cbResult"></div>
+  </div>
+
+  <!-- ============ BATTLE (Raid) ============ -->
   <div class="battle hidden" id="battle" aria-hidden="true">
     <div class="stage-wrap" id="stageWrap">
       <div class="stage" id="stage">
@@ -611,13 +700,14 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=1.6.0"></script>
-  <script src="js/audio.js?v=1.6.0"></script>
-  <script src="js/store.js?v=1.6.0"></script>
-  <script src="js/fx.js?v=1.6.0"></script>
-  <script src="js/battle.js?v=1.6.0"></script>
-  <script src="js/app.js?v=1.6.0"></script>
-  <script src="js/vendor/peerjs.min.js?v=1.6.0"></script>
-  <script src="js/pvp.js?v=1.6.0"></script>
+  <script src="js/data.js?v=2.1.0"></script>
+  <script src="js/audio.js?v=2.1.0"></script>
+  <script src="js/store.js?v=2.1.0"></script>
+  <script src="js/fx.js?v=2.1.0"></script>
+  <script src="js/battle.js?v=2.1.0"></script>
+  <script src="js/cardbattle.js?v=2.1.0"></script>
+  <script src="js/app.js?v=2.1.0"></script>
+  <script src="js/vendor/peerjs.min.js?v=2.1.0"></script>
+  <script src="js/pvp.js?v=2.1.0"></script>
 </body>
 </html>

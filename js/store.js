@@ -1,21 +1,23 @@
 /* ============================================================
  * 纪堂 2726 — 存档、抽卡结算、保底、角色强化、编队、段位、兑换码
  *
- * 存档键沿用 jt2726_save_v3（保证老玩家进度不丢），内部结构升级为 v5：
- *  - 自动兼容 v3 / v4 存档：旧存档已累计的重复卡数量会自动折算为强化等级/进度
+ * 存档键沿用 jt2726_save_v3（保证老玩家进度不丢），内部结构升级为 v6：
+ *  - 自动兼容 v3 / v4 / v5 存档：旧存档已累计的重复卡数量会自动折算为强化等级/进度
  *  - 初始 50 抽（5000 星钻）；普通/段位 AI 胜利 +5 抽；晋级额外 +10 抽
  *  - 70 抽 SSR 保底、160 抽 UR 保底；抽到 SSR 清空 SSR 计数，抽到 UR 同时清空两者
  *  - 重复卡自动强化：R 每 5 张 +10%、SR 每 3 张 +20%、SSR 每 2 张 +30%、
  *    UR 每 1 张 +50%；每次强化提升生命与攻击（加算），最多 5 级；满级后重复卡分解为星钻
  *  - 兑换码：jt2726 → +200 抽（20000 星钻），每个存档限一次
  *  - 三幻兽：beasts 记录已讨伐/已解锁的助战兽；assistId 为当前助战兽；首次讨伐奖励 10 抽
+ *  - deck：卡牌对决牌库（10 张，最多 1 UR / 2 SSR / 3 SR，其余 R；允许重复，支持旧存档自动生成）
+ *  - team：巨兽讨伐战 6 人编队（保留旧字段与旧编队玩法）
  * ============================================================ */
 (function () {
   'use strict';
 
   const D = window.JT.Data;
   const KEY = 'jt2726_save_v3'; // 键名保持不变，确保线上老玩家存档可以无缝迁移
-  const VERSION = 5;
+  const VERSION = 6;
 
   function freshSave() {
     const owned = {};
@@ -30,6 +32,7 @@
       owned,
       enhance,
       team: D.DEFAULT_TEAM.slice(),
+      deck: D.buildDeckFromOwned(D.STARTERS.slice()),
       pity: { ssr: 0, ur: 0 },
       redeemedCodes: [],
       beasts: { balian: false, kaos: false, nibula: false },
@@ -55,9 +58,9 @@
     return Math.max(lo, Math.min(hi, n));
   }
 
-  /** 把旧版（v3 / v4）或新版（v5）存档统一规范化为 v5 */
+  /** 把旧版（v3 / v4 / v5）或新版（v6）存档统一规范化为 v6 */
   function normalize(raw) {
-    if (!raw || (raw.version !== 3 && raw.version !== 4 && raw.version !== VERSION)) return freshSave();
+    if (!raw || (raw.version !== 3 && raw.version !== 4 && raw.version !== 5 && raw.version !== VERSION)) return freshSave();
     const base = freshSave();
     const out = {
       version: VERSION,
@@ -65,6 +68,7 @@
       owned: {},
       enhance: {},
       team: [null, null, null, null, null, null],
+      deck: base.deck.slice(),
       pity: { ssr: 0, ur: 0 },
       redeemedCodes: [],
       beasts: { balian: false, kaos: false, nibula: false },
@@ -150,6 +154,14 @@
     }
     if (seenTeam.size === 0 && !raw.team) {
       D.DEFAULT_TEAM.forEach((id, i) => { if (out.owned[id]) { out.team[i] = id; seenTeam.add(id); } });
+    }
+
+    // 卡牌对决牌库：保留合法且全部已拥有的旧牌库，否则按已拥有角色自动生成
+    if (Array.isArray(raw.deck) && raw.deck.length === D.DECK_RULES.size &&
+        raw.deck.every(id => out.owned[id] && D.getChar(id)) && D.validateDeck(raw.deck).ok) {
+      out.deck = raw.deck.slice();
+    } else {
+      out.deck = D.buildDeckFromOwned(Object.keys(out.owned));
     }
 
     // 三幻兽：已讨伐解锁状态与当前助战兽
@@ -275,6 +287,38 @@
     data.team = next;
     persist();
     return next.slice();
+  }
+
+  /* ============================================================
+   * 卡牌对决牌库（10 张；最多 1 UR / 2 SSR / 3 SR，其余 R，允许同名重复）
+   * ============================================================ */
+  function deck() { return data.deck.slice(); }
+
+  function deckValid() { return D.validateDeck(data.deck); }
+
+  function updateDeck(arr) {
+    if (!Array.isArray(arr)) return { ok: false, reason: 'invalid', errors: ['牌库数据无效'] };
+    if (arr.length !== D.DECK_RULES.size) {
+      return { ok: false, reason: 'size', errors: ['牌库必须正好 ' + D.DECK_RULES.size + ' 张卡牌'] };
+    }
+    const unowned = arr.filter(id => !has(id) || !D.getChar(id));
+    if (unowned.length) return { ok: false, reason: 'unowned', errors: ['牌库中包含尚未拥有的角色'] };
+    const v = D.validateDeck(arr);
+    if (!v.ok) return { ok: false, reason: 'invalid', errors: v.errors, counts: v.counts };
+    data.deck = arr.slice();
+    persist();
+    return { ok: true, deck: data.deck.slice(), counts: v.counts };
+  }
+
+  /** 一键自动组成合法牌库（优先 UR 1 / SSR 2 / SR 3，其余用 R 补足） */
+  function autoDeck() {
+    const next = D.buildDeckFromOwned(ownedIds());
+    const v = D.validateDeck(next);
+    if (v.ok) {
+      data.deck = next.slice();
+      persist();
+    }
+    return data.deck.slice();
   }
 
   function toggleSound() {
@@ -575,6 +619,7 @@
     get memoryOnly() { return memoryOnly; },
     persist, has, countOf, ownedIds, ownedCount, crystals, pullCount, team, teamIds, teamPower,
     teamStats, statsOf, enhanceOf,
+    deck, deckValid, updateDeck, autoDeck,
     updateTeam, autoTeam, toggleSound, toggleMusic, pull, hasRedeemed, redeem,
     rankInfo, recordBattle, reset,
     ownsBeast, ownedBeasts, assist, setAssist, recordRaid,

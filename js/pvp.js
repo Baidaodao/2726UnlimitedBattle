@@ -13,6 +13,7 @@
   const Store = window.JT.Store;
   const Audio = window.JT.Audio;
   const Battle = window.JT.Battle;
+  const CardBattle = window.JT.CardBattle;
   const $ = id => document.getElementById(id);
 
   const ROOM_PREFIX = 'jt2726room';
@@ -37,6 +38,7 @@
     openTimer: null,
     joinTimer: null,
     pendingPlans: {},
+    cardQueue: [],
     hostStatus: ''
   };
 
@@ -117,9 +119,9 @@
   /* ============================================================
    * 阵容展示
    * ============================================================ */
-  function teamHtml(team, levels) {
-    const arr = Array.isArray(team) ? team : [];
-    if (!arr.length) return '<div class="pvp-team-empty">暂无出战阵容</div>';
+  function deckHtml(deck, levels) {
+    const arr = Array.isArray(deck) ? deck : [];
+    if (!arr.length) return '<div class="pvp-team-empty">暂无牌库</div>';
     return arr.map(function (id, i) {
       const c = D.getChar(id);
       if (!c) return '';
@@ -128,36 +130,29 @@
       const mult = 1 + (rule.pct * lv) / 100;
       const hp = Math.round(c.hp * mult);
       const atk = Math.round(c.atk * mult);
-      const slot = D.SLOTS[i] || { colName: '', rowName: '' };
+      const sk = D.cardSkillOf ? D.cardSkillOf(c) : c.skill;
       return '<div class="pvp-card rarity-' + c.rarity + '">' +
         '<div class="pvp-card-ava" style="background-image:url(\'' + c.img + '\')"><i>' + c.rarity + '</i></div>' +
         '<div class="pvp-card-info">' +
           '<span class="pvp-card-name">' + esc(c.name) + '<em>Lv.' + lv + '</em></span>' +
-          '<span class="pvp-card-meta">HP ' + hp + ' · ATK ' + atk + '</span>' +
-          '<span class="pvp-card-slot">' + slot.colName + slot.rowName + ' · ' + esc(c.title) + '</span>' +
+          '<span class="pvp-card-meta">部署 ' + (c.deployCost || 1) + ' · HP ' + hp + ' · ATK ' + atk + '</span>' +
+          '<span class="pvp-card-slot">' + (sk ? (esc(sk.name) + ' · ' + c.skillCost + ' 源石') : '无技能 · 普攻') + '</span>' +
         '</div>' +
       '</div>';
-    }).join('') || '<div class="pvp-team-empty">暂无出战阵容</div>';
+    }).join('') || '<div class="pvp-team-empty">暂无牌库</div>';
   }
 
-  function currentTeamLoadout() {
-    const team = Store.teamIds().slice(0, 6);
+  function isValidDeck(deck) {
+    return D.validateDeck(deck).ok;
+  }
+
+  function currentDeckLoadout() {
+    const deck = Store.deck().slice();
     const levels = {};
-    team.forEach(function (id) {
-      if (id) levels[id] = Store.enhanceOf(id).level || 0;
+    deck.forEach(function (id) {
+      if (id && levels[id] == null) levels[id] = Store.enhanceOf(id).level || 0;
     });
-    return { team: team, levels: levels };
-  }
-
-  function isValidTeam(team) {
-    if (!Array.isArray(team) || team.length !== 6) return false;
-    const seen = new Set();
-    for (let i = 0; i < team.length; i++) {
-      const id = team[i];
-      if (!id || !D.getChar(id) || seen.has(id)) return false;
-      seen.add(id);
-    }
-    return true;
+    return { deck: deck, levels: levels };
   }
 
   function buildProfile() {
@@ -166,21 +161,23 @@
     if (!nick) nick = defaultNick();
     nick = nick.slice(0, 12);
     if (nickEl) nickEl.value = nick;
-    const load = currentTeamLoadout();
-    if (!isValidTeam(load.team)) return null;
-    return { nickname: nick, team: load.team.slice(), levels: load.levels };
+    const load = currentDeckLoadout();
+    if (!isValidDeck(load.deck)) return null;
+    return { nickname: nick, deck: load.deck.slice(), levels: load.levels };
   }
 
   function sanitizeProfile(msg) {
-    if (!msg || !Array.isArray(msg.team)) return null;
-    const raw = msg.team.slice(0, 6);
-    if (!isValidTeam(raw)) return null;
+    if (!msg) return null;
+    const raw = Array.isArray(msg.deck) ? msg.deck.slice(0, D.DECK_RULES.size) : [];
+    if (!isValidDeck(raw)) return null;
     const levels = {};
     const src = (msg.levels && typeof msg.levels === 'object') ? msg.levels : {};
-    raw.forEach(function (id) { levels[id] = clampLevel(src[id]); });
+    raw.forEach(function (id) {
+      if (levels[id] == null) levels[id] = clampLevel(src[id]);
+    });
     let nickname = typeof msg.nickname === 'string' ? msg.nickname.trim().slice(0, 12) : '';
     if (!nickname) nickname = '好友';
-    return { nickname: nickname, team: raw.slice(), levels: levels };
+    return { nickname: nickname, deck: raw.slice(), levels: levels };
   }
 
   /* ============================================================
@@ -214,15 +211,15 @@
   function renderLobby() {
     const nickEl = $('pvpNick');
     if (nickEl && !nickEl.value) nickEl.value = defaultNick();
-    const load = currentTeamLoadout();
+    const load = currentDeckLoadout();
     const teamEl = $('pvpMyTeam');
-    if (teamEl) teamEl.innerHTML = teamHtml(load.team, load.levels);
+    if (teamEl) teamEl.innerHTML = deckHtml(load.deck, load.levels);
 
     const warnEl = $('pvpTeamWarn');
-    const teamOk = isValidTeam(load.team);
+    const teamOk = isValidDeck(load.deck);
     if (warnEl) {
       warnEl.classList.toggle('hidden', teamOk);
-      warnEl.innerHTML = teamOk ? '' : '当前编队不足 6 名不重复角色，无法创建或加入房间。请先前往「编队」补全出战阵容。';
+      warnEl.innerHTML = teamOk ? '' : '当前牌库不符合规则：需要正好 10 张卡牌，且 UR≤1 / SSR≤2 / SR≤3（其余 R）。请先前往「牌库」调整。';
     }
 
     const libOk = hasPeerLib();
@@ -249,12 +246,12 @@
     const oppName = $('pvpOppName');
     if (oppName) oppName.textContent = opp ? opp.nickname : '等待好友加入…';
     const meTeam = $('pvpRoomMeTeam');
-    if (meTeam) meTeam.innerHTML = teamHtml(me.team, me.levels);
+    if (meTeam) meTeam.innerHTML = deckHtml(me.deck, me.levels);
     const oppTeam = $('pvpOppTeam');
     if (oppTeam) {
       oppTeam.innerHTML = opp
-        ? teamHtml(opp.team, opp.levels)
-        : '<div class="pvp-team-empty">等待对方交换阵容信息…</div>';
+        ? deckHtml(opp.deck, opp.levels)
+        : '<div class="pvp-team-empty">等待对方交换牌库信息…</div>';
     }
 
     const meBadge = $('pvpMeReady');
@@ -289,9 +286,9 @@
       }
     }
     if (hint) {
-      let text = '双方已就位，点击「准备开战」；双方都准备后由房主投币决定先手并进入战斗。';
+      let text = '双方已就位，点击「准备开战」；双方都准备后由房主投币决定先手并进入卡牌对决（10000 生命、10 张牌库）。';
       if (S.battleRunning) text = '对战进行中…';
-      else if (!opp) text = '已建立连接，等待对方交换阵容信息…';
+      else if (!opp) text = '已建立连接，等待对方交换牌库信息…';
       else if (S.readyMe && S.readyOpp) text = '双方已准备，即将进入战斗…';
       else if (S.readyMe && !S.readyOpp) text = '你已准备，等待对方准备…';
       else if (!S.readyMe && S.readyOpp) text = '<b>对方已准备</b>，请点击「准备开战」！';
@@ -330,6 +327,7 @@
     S.matchId = '';
     S.lastOutcome = null;
     S.pendingPlans = {};
+    S.cardQueue = [];
     S.hostStatus = '';
   }
 
@@ -448,7 +446,7 @@
     if (S.hosting || S.joining || S.connected) return;
     const profile = buildProfile();
     if (!profile) {
-      setStatus('pvpCreateStatus', '当前编队不足 6 名不重复角色，请先前往「编队」补全。', 'error');
+      setStatus('pvpCreateStatus', '当前牌库不符合规则（需要 10 张，UR≤1 / SSR≤2 / SR≤3，其余 R），请先前往「牌库」调整。', 'error');
       Audio.play('error');
       return;
     }
@@ -475,7 +473,7 @@
     }
     const profile = buildProfile();
     if (!profile) {
-      setStatus('pvpJoinStatus', '当前编队不足 6 名不重复角色，请先前往「编队」补全。', 'error');
+      setStatus('pvpJoinStatus', '当前牌库不符合规则（需要 10 张，UR≤1 / SSR≤2 / SR≤3，其余 R），请先前往「牌库」调整。', 'error');
       Audio.play('error');
       return;
     }
@@ -557,10 +555,10 @@
       Audio.play('select');
       setStatus('pvpCreateStatus', '');
       setStatus('pvpJoinStatus', '');
-      sendMsg({ type: 'profile', nickname: S.me.nickname, team: S.me.team, levels: S.me.levels });
+      sendMsg({ type: 'profile', nickname: S.me.nickname, deck: S.me.deck, levels: S.me.levels });
       showRoom();
       renderRoom();
-      if (wasJoining) toast('已进入房间 ' + S.code + '，等待对方交换阵容…', 'success');
+      if (wasJoining) toast('已进入房间 ' + S.code + '，等待对方交换牌库…', 'success');
     });
 
     conn.on('data', function (raw) {
@@ -600,7 +598,7 @@
     if (msg.type === 'profile') {
       const prof = sanitizeProfile(msg);
       if (!prof) {
-        toast('对方阵容数据异常，无法开始对战', 'warn');
+        toast('对方牌库数据异常，无法开始对战', 'warn');
         renderRoom();
         return;
       }
@@ -624,15 +622,13 @@
       return;
     }
 
-    if (msg.type === 'plan') {
-      const plan = { round: msg.round, casts: msg.casts, focus: msg.focus, auto: msg.auto };
-      const S2 = Battle.getActive();
+    if (msg.type === 'deployPlay' || msg.type === 'deployEnd' || msg.type === 'plan') {
       if (msg.matchId && S.matchId && msg.matchId !== S.matchId) return;
-      if (S.battleRunning && S2 && S2.mode === 'friend') {
-        const ok = Battle.receiveFriendPlan(plan);
-        if (!ok) S.pendingPlans[plan.round] = plan;
+      const cb = CardBattle && typeof CardBattle.getActive === 'function' ? CardBattle.getActive() : null;
+      if (S.battleRunning && cb && cb.mode === 'friend') {
+        CardBattle.receiveNetwork(msg);
       } else {
-        S.pendingPlans[plan.round] = plan;
+        S.cardQueue.push(msg);
       }
       return;
     }
@@ -643,20 +639,22 @@
     }
   }
 
-  function flushPendingPlans() {
-    const active = Battle.getActive();
-    if (!active || active.mode !== 'friend' || !S.battleRunning) return;
-    Object.keys(S.pendingPlans).forEach(function (k) {
-      const plan = S.pendingPlans[k];
-      if (plan && Battle.receiveFriendPlan(plan)) delete S.pendingPlans[k];
+  function flushCardQueue() {
+    if (!S.cardQueue.length) return;
+    const cb = CardBattle && CardBattle.getActive ? CardBattle.getActive() : null;
+    if (!cb || cb.mode !== 'friend') return;
+    const queued = S.cardQueue.slice();
+    S.cardQueue = [];
+    queued.forEach(function (msg) {
+      if (msg && (!msg.matchId || msg.matchId === S.matchId)) CardBattle.receiveNetwork(msg);
     });
   }
 
   function maybeHostStart() {
     if (S.role !== 'host' || S.battleRunning || !S.connected || !S.conn || !S.conn.open) return;
     if (!S.me || !S.opp || !S.readyMe || !S.readyOpp) return;
-    if (!isValidTeam(S.me.team) || !isValidTeam(S.opp.team)) {
-      toast('双方阵容校验失败，无法开始对战', 'warn');
+    if (!isValidDeck(S.me.deck) || !isValidDeck(S.opp.deck)) {
+      toast('双方牌库校验失败，无法开始对战', 'warn');
       return;
     }
     const seed = randomU32();
@@ -677,11 +675,20 @@
   /* ============================================================
    * 战斗启动、返回与离开
    * ============================================================ */
+  function closeCardBattleIfAny() {
+    try {
+      if (window.JT.CardBattle && CardBattle.getActive && CardBattle.getActive()) CardBattle.close();
+    } catch (e) { /* noop */ }
+    try {
+      if (Battle && Battle.getActive && Battle.getActive() && Battle.getActive().mode === 'friend') Battle.close();
+    } catch (e) { /* noop */ }
+  }
+
   function startBattle(seed, hostFirst, matchId) {
     if (!S.me || !S.opp) return;
     S.battleRunning = true;
     S.matchId = matchId || '';
-    S.pendingPlans = {};
+    S.cardQueue = [];
     S.readyMe = false;
     S.readyOpp = false;
     if (matchId) S.matchId = matchId;
@@ -689,34 +696,33 @@
     Audio.play('start');
     if (Audio.playMusic) Audio.playMusic('ai', true);
 
-    const enemy = {
-      name: S.opp.nickname,
-      title: '好友切磋',
-      team: S.opp.team.slice(),
-      levels: Object.assign({}, S.opp.levels),
-      mode: 'friend'
-    };
-    const myFirstSide = S.role === 'host'
-      ? (hostFirst ? 'ally' : 'enemy')
-      : (hostFirst ? 'enemy' : 'ally');
     const myMatchId = S.matchId;
+    const profMe = { nickname: S.me.nickname, deck: S.me.deck.slice(), levels: Object.assign({}, S.me.levels || {}) };
+    const profOpp = { nickname: S.opp.nickname, deck: S.opp.deck.slice(), levels: Object.assign({}, S.opp.levels || {}) };
+    const profiles = S.role === 'host' ? { host: profMe, guest: profOpp } : { host: profOpp, guest: profMe };
 
-    const ok = Battle.start({
+    const ok = CardBattle.start({
       mode: 'friend',
-      teamIds: S.me.team.slice(),
-      enemy: enemy,
-      seed: seed,
-      firstSide: myFirstSide,
-      assistId: null,
-      onFriendPlan: function (plan) {
+      friend: {
+        role: S.role,
+        hostFirst: !!hostFirst,
+        seed: seed,
+        matchId: S.matchId,
+        profiles: profiles
+      },
+      onNetworkDeployPlay: function (msg) {
+        if (!S.battleRunning || (S.matchId && S.matchId !== myMatchId)) return;
+        sendMsg({ type: 'deployPlay', matchId: S.matchId, round: msg.round, side: msg.side, uid: msg.uid });
+      },
+      onNetworkDeployEnd: function (msg) {
+        if (!S.battleRunning || (S.matchId && S.matchId !== myMatchId)) return;
+        sendMsg({ type: 'deployEnd', matchId: S.matchId, round: msg.round, side: msg.side });
+      },
+      onNetworkPlan: function (msg) {
         if (!S.battleRunning || (S.matchId && S.matchId !== myMatchId)) return;
         sendMsg({
-          type: 'plan',
-          matchId: S.matchId,
-          round: plan.round,
-          casts: plan.casts,
-          focus: plan.focus,
-          auto: plan.auto
+          type: 'plan', matchId: S.matchId, round: msg.round, side: msg.side,
+          order: msg.order, skills: msg.skills, focus: msg.focus, auto: msg.auto
         });
       },
       onFinished: function (outcome) {
@@ -727,17 +733,15 @@
         S.battleRunning = false;
         S.matchId = '';
         S.readyMe = false;
-        S.pendingPlans = {};
+        S.cardQueue = [];
         restoreLobbyMusic();
         if (S.connected) { showRoom(); renderRoom(); }
         else { showLobby(); renderLobby(); }
       },
       onHome: function () {
-        // 结算页点击「离开房间」
         leaveRoom(true);
       },
       onAbort: function () {
-        // 战斗中撤退：离开房间并通知对手
         leaveRoom(true);
       },
       onError: function (msg) {
@@ -755,16 +759,13 @@
       renderRoom();
       return;
     }
-    flushPendingPlans();
+    flushCardQueue();
   }
 
   function handleOpponentLeave() {
-    const hadBattle = S.battleRunning;
     cleanupPeer();
     resetSession();
-    if (hadBattle && Battle.getActive() && Battle.getActive().mode === 'friend') {
-      try { Battle.close(); } catch (e) { /* noop */ }
-    }
+    closeCardBattleIfAny();
     showLobby();
     renderLobby();
     restoreLobbyMusic();
@@ -774,12 +775,9 @@
   }
 
   function onConnectionLost(msg) {
-    const hadBattle = S.battleRunning;
     cleanupPeer();
     resetSession();
-    if (hadBattle && Battle.getActive() && Battle.getActive().mode === 'friend') {
-      try { Battle.close(); } catch (e) { /* noop */ }
-    }
+    closeCardBattleIfAny();
     showLobby();
     renderLobby();
     restoreLobbyMusic();
@@ -790,15 +788,11 @@
 
   function leaveRoom(sendLeave) {
     const conn = S.conn;
-    const active = Battle.getActive();
-    const hadBattle = S.battleRunning || !!(active && active.mode === 'friend');
     if (sendLeave !== false && conn && conn.open) {
       try { conn.send({ type: 'leave' }); } catch (e) { /* noop */ }
     }
     cleanupPeer();
-    if (hadBattle && active && active.mode === 'friend') {
-      try { Battle.close(); } catch (e) { /* noop */ }
-    }
+    closeCardBattleIfAny();
     resetSession();
     showLobby();
     renderLobby();
@@ -813,7 +807,7 @@
   function onReadyClick() {
     if (!S.connected || !S.conn || !S.conn.open || S.battleRunning) return;
     if (!S.opp) {
-      toast('等待对方交换阵容信息后再准备', 'info');
+      toast('等待对方交换牌库信息后再准备', 'info');
       return;
     }
     S.readyMe = !S.readyMe;
@@ -867,7 +861,7 @@
     };
     on('btnPvpEditTeam', 'click', function () {
       Audio.play('click');
-      if (window.JT.App) window.JT.App.go('formation');
+      if (window.JT.App) window.JT.App.go('deck');
     });
     on('btnPvpCreate', 'click', createRoom);
     on('btnPvpCloseHost', 'click', function () {

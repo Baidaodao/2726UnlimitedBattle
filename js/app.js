@@ -9,10 +9,12 @@
   const Store = window.JT.Store;
   const Audio = window.JT.Audio;
   const Battle = window.JT.Battle;
+  const CardBattle = window.JT.CardBattle;
   const $ = id => document.getElementById(id);
 
   const state = {
     screen: 'home',
+    deckDraft: null,
     heroIndex: 0,
     heroTimer: null,
     heroPaused: false,
@@ -84,7 +86,7 @@
    * 路由与页面切换
    * ============================================================ */
   function go(route, opts) {
-    const routes = ['home', 'gacha', 'roster', 'formation', 'prep', 'raid', 'pvp'];
+    const routes = ['home', 'gacha', 'roster', 'deck', 'formation', 'prep', 'raid', 'pvp'];
     if (routes.indexOf(route) < 0) route = 'home';
     // 离开联机页时清理房间与 PeerJS 连接（战斗中不会走到这里）
     if (state.screen === 'pvp' && route !== 'pvp' && window.JT.Pvp && typeof window.JT.Pvp.onLeaveScreen === 'function') {
@@ -109,6 +111,9 @@
       renderGacha();
     } else if (route === 'roster') {
       renderRoster();
+    } else if (route === 'deck') {
+      syncDeckDraft();
+      renderDeck();
     } else if (route === 'formation') {
       syncFormation();
       renderFormation();
@@ -227,12 +232,30 @@
     if (state.heroTimer) { clearInterval(state.heroTimer); state.heroTimer = null; }
   }
 
+  function deckSummary(deck) {
+    const ids = Array.isArray(deck) ? deck : [];
+    let hp = 0, atk = 0, cost = 0, valid = 0;
+    ids.forEach(id => {
+      const c = D.getChar(id);
+      if (!c) return;
+      valid += 1;
+      const st = Store.statsOf(id);
+      hp += st.hp;
+      atk += st.atk;
+      cost += c.deployCost || 1;
+    });
+    return {
+      count: ids.length, valid: valid, hp: hp, atk: atk,
+      avgCost: valid ? (cost / valid) : 0,
+      power: Math.round(hp + atk * 2.2)
+    };
+  }
+
   function renderHomeStats() {
     const ri = Store.rankInfo();
     const pulls = Store.pullCount();
     const owned = Store.ownedCount();
-    const power = Store.teamPower();
-    const members = Store.teamIds().filter(Boolean).length;
+    const deckInfo = deckSummary(Store.deck());
     const rankSub = ri.isMax
       ? '最高段位 · 累计 ' + ri.wins + ' 胜'
       : ri.wins + ' / ' + ri.need + ' 胜 · 距「' + ri.nextRank.name + '」还差 ' + ri.remaining + ' 胜';
@@ -245,7 +268,7 @@
         '<div class="stat-body"><span class="stat-label">星钻储备</span><b class="stat-value">' + Store.crystals() + '</b><small>≈ 可抽 ' + pulls + ' 次 · 1 抽 = 100 星钻</small></div>' +
       '</div>' +
       '<div class="stat-card"><span class="stat-ico">' + icon('arena') + '</span>' +
-        '<div class="stat-body"><span class="stat-label">编队战力</span><b class="stat-value">' + power + '</b><small>已上阵 ' + members + ' / 6 人</small></div>' +
+        '<div class="stat-body"><span class="stat-label">牌库战力</span><b class="stat-value">' + deckInfo.power + '</b><small>牌库 ' + deckInfo.count + ' / 10 张 · 平均部署 ' + deckInfo.avgCost.toFixed(1) + ' 费</small></div>' +
       '</div>' +
       '<div class="stat-card"><span class="stat-ico">' + icon('users') + '</span>' +
         '<div class="stat-body"><span class="stat-label">图鉴进度</span><b class="stat-value">' + owned + ' <em>/ ' + D.CHARS.length + '</em></b><small>累计抽卡 ' + (Store.data.stats.pulls || 0) + ' 次 · 胜利 ' + (Store.data.stats.wins || 0) + ' 场</small></div>' +
@@ -383,14 +406,57 @@
     }
   }
 
-  function gachaFlash(color, duration, peak) {
-    if (!els.gachaFlash) return;
+  /** 抽卡稀有度页面特效：SR 紫光 / SSR 金光 / UR 彩色光芒；同次抽卡多品质时只采用最高品质 */
+  const GACHA_RARITY_FX = {
+    SR: { cls: 'fx-sr', duration: 760, peak: 0.62 },
+    SSR: { cls: 'fx-ssr', duration: 900, peak: 0.72 },
+    UR: { cls: 'fx-ur', duration: 1280, peak: 0.88 }
+  };
+
+  function bestRarityOf(results) {
+    const list = Array.isArray(results) ? results : [];
+    return list.reduce(function (m, r) {
+      const rar = (r && r.rarity && D.tierRank(r.rarity) < 90) ? r.rarity : 'R';
+      return D.tierRank(rar) < D.tierRank(m) ? rar : m;
+    }, 'R');
+  }
+
+  function resetGachaFx() {
+    if (els.gachaOverlay) {
+      els.gachaOverlay.classList.remove('fx-sr', 'fx-ssr', 'fx-ur');
+      els.gachaOverlay.removeAttribute('data-best');
+      els.gachaOverlay.removeAttribute('data-fx');
+      els.gachaOverlay.removeAttribute('data-fx-index');
+    }
+    if (els.gachaFlash) {
+      try { els.gachaFlash.getAnimations().forEach(a => a.cancel()); } catch (e) { /* noop */ }
+      els.gachaFlash.className = 'gacha-flash';
+      els.gachaFlash.style.opacity = '0';
+    }
+  }
+
+  function setGachaAmbient(rarity) {
+    if (!els.gachaOverlay) return;
+    els.gachaOverlay.classList.remove('fx-sr', 'fx-ssr', 'fx-ur');
+    const fx = GACHA_RARITY_FX[rarity];
+    if (fx) els.gachaOverlay.classList.add(fx.cls);
+  }
+
+  function playRarityScreenFx(rarity, index) {
+    const fx = GACHA_RARITY_FX[rarity];
+    if (!fx || !els.gachaFlash || !els.gachaOverlay) return;
+    els.gachaOverlay.dataset.fx = rarity;
+    els.gachaOverlay.dataset.fxIndex = String(index == null ? 0 : index);
     try {
       els.gachaFlash.getAnimations().forEach(a => a.cancel());
-      els.gachaFlash.style.backgroundColor = color;
+      els.gachaFlash.className = 'gacha-flash ' + fx.cls;
       els.gachaFlash.animate([
-        { opacity: 0 }, { opacity: peak == null ? 0.6 : peak, offset: 0.16 }, { opacity: 0 }
-      ], { duration: duration || 560, easing: 'ease-out' });
+        { opacity: 0, transform: 'scale(1.07)' },
+        { opacity: fx.peak, offset: 0.14 },
+        { opacity: fx.peak * 0.64, offset: 0.36 },
+        { opacity: fx.peak * 0.96, offset: 0.55 },
+        { opacity: 0, transform: 'scale(1)' }
+      ], { duration: fx.duration, easing: 'ease-out' });
     } catch (e) { /* noop */ }
   }
 
@@ -479,7 +545,7 @@
     const pullsLeft = Store.pullCount();
     const can1 = crystals >= D.SUMMON_COST.single;
     const can10 = crystals >= D.SUMMON_COST.ten;
-    const best = res.results.reduce((m, r) => D.tierRank(r.rarity) < D.tierRank(m) ? r.rarity : m, 'R');
+    const best = bestRarityOf(res.results);
     const pa = res.pityAfter || { ssr: Store.data.pity.ssr, ur: Store.data.pity.ur };
 
     let sum = '新伙伴 <b>' + newCount + '</b> · 强化提升 <b>' + upCount + '</b> 次';
@@ -501,7 +567,7 @@
       '<div class="pull-foot">' +
         '<div class="pull-balance">' +
           '<span class="pb-main">' + icon('gem') + ' 当前星钻 <b>' + crystals + '</b></span>' +
-          '<span class="pb-sub">≈ 可抽 ' + pullsLeft + ' 次 · 重复卡用于强化 · SSR 保底 ' + pa.ssr + '/80 · UR 保底 ' + pa.ur + '/150</span>' +
+          '<span class="pb-sub">≈ 可抽 ' + pullsLeft + ' 次 · 重复卡用于强化 · SSR 保底 ' + pa.ssr + '/' + D.PITY.SSR + ' · UR 保底 ' + pa.ur + '/' + D.PITY.UR + '</span>' +
         '</div>' +
         '<div class="pull-actions">' +
           '<button class="btn btn-secondary" type="button" data-pull="1"' + (can1 ? '' : ' disabled') + '>再抽 1 次 <span class="cost">' + icon('gem') + '100</span></button>' +
@@ -515,10 +581,14 @@
   function openGachaOverlay(res) {
     if (!state.gacha) state.gacha = { timers: [] };
     clearGachaTimers();
-    state.gacha = { phase: 'summon', result: res, timers: [], revealed: false };
+    resetGachaFx();
+    const best = bestRarityOf(res.results);
+    state.gacha = { phase: 'summon', result: res, timers: [], revealed: false, best: best, fxPlayed: false };
     els.gachaOverlay.classList.remove('hidden');
     els.gachaOverlay.setAttribute('aria-hidden', 'false');
     els.gachaOverlay.dataset.phase = 'summon';
+    els.gachaOverlay.dataset.best = best;
+    setGachaAmbient(best);
     document.body.classList.add('overlay-open');
     els.gachaStage.innerHTML = summonHtml(res);
     Audio.play('pull');
@@ -536,6 +606,8 @@
     clearGachaTimers();
     g.phase = 'revealing';
     els.gachaOverlay.dataset.phase = 'revealing';
+    els.gachaOverlay.dataset.best = g.best || bestRarityOf(g.result.results);
+    setGachaAmbient(g.best || bestRarityOf(g.result.results));
     els.gachaStage.innerHTML = resultsHtml(g.result);
     const cards = Array.from(els.gachaStage.querySelectorAll('.gcard'));
     g.cards = cards;
@@ -547,12 +619,15 @@
         const cur = state.gacha;
         if (!cur || cur !== g) return;
         card.classList.add('revealed');
+        // 页面闪光只按本次抽卡的最高品质触发一次：同时出现 SR / SSR / UR 时只展示最高品质特效
+        if (item.rarity === g.best && g.best !== 'R' && !g.fxPlayed) {
+          g.fxPlayed = true;
+          playRarityScreenFx(g.best, i);
+        }
         if (item.rarity === 'UR') {
           Audio.play('revealUR');
-          gachaFlash('#ffb347', 820, 0.8);
         } else if (item.rarity === 'SSR') {
           Audio.play('revealSSR');
-          gachaFlash('#ffe08a', 620, 0.56);
         } else if (item.rarity === 'SR') {
           Audio.play('revealSR');
         } else {
@@ -571,10 +646,7 @@
     els.gachaOverlay.dataset.phase = '';
     els.gachaStage.innerHTML = '';
     document.body.classList.remove('overlay-open');
-    try {
-      els.gachaFlash.getAnimations().forEach(a => a.cancel());
-      els.gachaFlash.style.opacity = '0';
-    } catch (e) { /* noop */ }
+    resetGachaFx();
     refreshHeader();
     if (state.screen === 'gacha') renderGacha();
   }
@@ -1060,18 +1132,156 @@
       '</div>';
   }
 
-  /** 双方阵容小卡；enhanced=true 使用玩家强化属性；aiEnhanceLevel > 0 时按段位强化等级计算 AI 属性并显示 Lv / 彩框 */
-  function lineupHtml(team, enhanced, aiEnhanceLevel) {
-    const order = [0, 2, 4, 1, 3, 5];
-    const aiLevel = Math.max(0, Math.min(D.ENHANCE_MAX_LEVEL, aiEnhanceLevel || 0));
-    return order.map(slot => {
-      const id = team[slot];
-      const meta = D.SLOTS[slot];
-      if (!id) {
-        return '<div class="mini-unit empty"><div class="mu-empty">' + icon('grid') + '<span>空阵位</span><small>' + meta.colName + ' · ' + meta.rowName + '</small></div></div>';
-      }
+  /* ============================================================
+   * 牌库构筑（卡牌对决牌库：10 张；UR≤1 / SSR≤2 / SR≤3；其余 R；允许同名重复）
+   * ============================================================ */
+  function syncDeckDraft() {
+    state.deckDraft = Store.deck().slice();
+  }
+
+  function deckCounts(deck) {
+    const counts = { UR: 0, SSR: 0, SR: 0, R: 0 };
+    (deck || []).forEach(id => {
       const c = D.getChar(id);
-      if (!c) return '<div class="mini-unit empty"><div class="mu-empty">' + icon('grid') + '<span>空阵位</span><small>' + meta.colName + ' · ' + meta.rowName + '</small></div></div>';
+      if (c) counts[c.rarity] += 1;
+    });
+    return counts;
+  }
+
+  function deckCapsHtml(deck) {
+    const c = deckCounts(deck);
+    const r = D.DECK_RULES.maxRarity;
+    const n = Array.isArray(deck) ? deck.length : 0;
+    return '<span class="deck-cap ur' + (c.UR >= r.UR ? ' full' : '') + '">UR <b>' + c.UR + '</b> / ' + r.UR + '</span>' +
+      '<span class="deck-cap ssr' + (c.SSR >= r.SSR ? ' full' : '') + '">SSR <b>' + c.SSR + '</b> / ' + r.SSR + '</span>' +
+      '<span class="deck-cap sr' + (c.SR >= r.SR ? ' full' : '') + '">SR <b>' + c.SR + '</b> / ' + r.SR + '</span>' +
+      '<span class="deck-cap r">R <b>' + c.R + '</b> · 其余由 R 补足</span>' +
+      '<span class="deck-cap total' + (n === D.DECK_RULES.size ? ' full' : '') + '">总数 <b>' + n + '</b> / ' + D.DECK_RULES.size + '</span>';
+  }
+
+  function deckSlotHtml(id, idx) {
+    if (!id) {
+      return '<div class="deck-slot empty"><span>空位 ' + (idx + 1) + '</span><small>点击右侧角色加入</small></div>';
+    }
+    const c = D.getChar(id);
+    if (!c) return '<div class="deck-slot empty"><span>无效卡牌</span></div>';
+    const st = Store.statsOf(id);
+    const sk = D.cardSkillOf(c);
+    const lv = Store.enhanceOf(id).level;
+    return '<div class="deck-slot filled rarity-' + c.rarity + (Store.enhanceOf(id).maxed ? ' max-star' : '') + '" style="--c1:' + c.c1 + ';--c2:' + c.c2 + '">' +
+      '<button class="deck-slot-x" type="button" data-deck-remove="' + idx + '" title="移除这张卡牌" aria-label="移除">' + icon('x') + '</button>' +
+      '<span class="ds-cost">' + icon('crystal') + (c.deployCost || 1) + '</span>' +
+      '<div class="ds-art" style="background-image:url(\'' + c.img + '\')"><span class="ds-rar">' + c.rarity + '</span>' + (lv > 0 ? '<em class="ds-lv">Lv.' + lv + '</em>' : '') + '</div>' +
+      '<b>' + esc(c.name) + '</b>' +
+      '<small>HP ' + st.hp + ' · ATK ' + st.atk + '</small>' +
+      '<small class="ds-skill">' + (sk ? esc(sk.name) + ' · ' + c.skillCost + ' 源石' : '无技能 · 普攻') + '</small>' +
+    '</div>';
+  }
+
+  function deckPoolHtml(draft) {
+    const owned = Store.ownedIds();
+    const counts = deckCounts(draft);
+    const max = D.DECK_RULES.maxRarity;
+    const full = draft.length >= D.DECK_RULES.size;
+    if (!owned.length) return '<div class="deck-pool-empty">暂未拥有任何角色，请先前往「抽卡」。</div>';
+    return owned.map(id => {
+      const c = D.getChar(id);
+      const lv = Store.enhanceOf(id).level;
+      const st = Store.statsOf(id);
+      const sk = D.cardSkillOf(c);
+      const capBlocked = c.rarity !== 'R' && counts[c.rarity] >= max[c.rarity];
+      const disabled = full || capBlocked;
+      const inDeck = draft.filter(x => x === id).length;
+      const reason = full ? '牌库已满 10 张' : (capBlocked ? (c.rarity + ' 卡牌已达上限 ' + max[c.rarity] + ' 张') : '点击加入牌库（同名可重复，占用对应稀有度名额）');
+      return '<button class="deck-pool-card rarity-' + c.rarity + (inDeck ? ' in-deck' : '') + (disabled ? ' blocked' : '') + '" type="button" data-deck-add="' + id + '"' + (disabled ? ' disabled' : '') + ' title="' + esc(reason) + '">' +
+        '<span class="dpc-cost">' + icon('crystal') + (c.deployCost || 1) + '</span>' +
+        '<span class="dpc-art" style="background-image:url(\'' + c.img + '\')"><i class="dpc-rar">' + c.rarity + '</i>' + (lv > 0 ? '<em class="dpc-lv">Lv.' + lv + '</em>' : '') + (inDeck ? '<b class="dpc-count">牌库 ×' + inDeck + '</b>' : '') + '</span>' +
+        '<span class="dpc-body"><b>' + esc(c.name) + '</b><small>HP ' + st.hp + ' · ATK ' + st.atk + '</small>' +
+        '<em>' + (sk ? esc(sk.name) + ' · ' + c.skillCost + ' 源石' : '无技能 · 普攻') + '</em></span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function commitDeckDraft() {
+    const draft = state.deckDraft || [];
+    const v = D.validateDeck(draft);
+    if (!v.ok) return false;
+    if (draft.some(id => !Store.has(id))) return false;
+    const res = Store.updateDeck(draft);
+    return !!res.ok;
+  }
+
+  function renderDeck() {
+    if (!Array.isArray(state.deckDraft)) syncDeckDraft();
+    const draft = state.deckDraft;
+    const v = D.validateDeck(draft);
+    const allOwned = draft.every(id => Store.has(id));
+    const saved = v.ok && allOwned && JSON.stringify(Store.deck()) === JSON.stringify(draft);
+    if (els.deckCountLabel) els.deckCountLabel.textContent = draft.length + ' / ' + D.DECK_RULES.size;
+    if (els.deckCaps) els.deckCaps.innerHTML = deckCapsHtml(draft);
+    if (els.deckSlots) {
+      let html = '';
+      for (let i = 0; i < D.DECK_RULES.size; i++) html += deckSlotHtml(draft[i], i);
+      els.deckSlots.innerHTML = html;
+    }
+    const warn = els.deckWarning;
+    if (warn) {
+      if (!v.ok) {
+        warn.classList.remove('hidden');
+        warn.innerHTML = icon('spark') + ' ' + esc(v.errors.join('；') || '牌库需要正好 10 张才能参加卡牌对决。');
+      } else if (!allOwned) {
+        warn.classList.remove('hidden');
+        warn.innerHTML = icon('spark') + ' 牌库中包含尚未拥有的角色，请移除。';
+      } else {
+        warn.classList.add('hidden');
+        warn.innerHTML = '';
+      }
+    }
+    if (els.deckStatus) {
+      els.deckStatus.className = 'deck-status' + (saved ? ' ok' : '');
+      els.deckStatus.textContent = saved
+        ? '牌库已保存：出击、段位与好友联机都将使用这 10 张牌库（放回抽取）。'
+        : '当前 ' + draft.length + ' / ' + D.DECK_RULES.size + ' 张（未保存：需要正好 10 张且符合 UR / SSR / SR 上限后自动保存）。';
+    }
+    if (els.deckPool) els.deckPool.innerHTML = deckPoolHtml(draft);
+    if (els.deckPoolCount) els.deckPoolCount.textContent = '已拥有 ' + Store.ownedIds().length + ' / ' + D.CHARS.length + ' 名';
+    if (els.deckPoolTag) els.deckPoolTag.textContent = draft.length >= D.DECK_RULES.size ? '牌库已满 10 张' : '点击加入牌库（可重复）';
+    if (els.btnDeckGoPrep) els.btnDeckGoPrep.disabled = !(v.ok && allOwned);
+  }
+
+  function onDeckAdd(id) {
+    const draft = state.deckDraft || (state.deckDraft = Store.deck().slice());
+    if (draft.length >= D.DECK_RULES.size) { toast('牌库已满 10 张，请先移除一张卡牌', 'warn'); Audio.play('error'); return; }
+    const c = D.getChar(id);
+    if (!c || !Store.has(id)) { toast('尚未拥有该角色', 'warn'); Audio.play('error'); return; }
+    const counts = deckCounts(draft);
+    const max = D.DECK_RULES.maxRarity;
+    if (c.rarity !== 'R' && counts[c.rarity] >= max[c.rarity]) {
+      toast(c.rarity + ' 卡牌最多携带 ' + max[c.rarity] + ' 张', 'warn');
+      Audio.play('error');
+      return;
+    }
+    draft.push(id);
+    commitDeckDraft();
+    Audio.play('select');
+    renderDeck();
+  }
+
+  function onDeckRemove(idx) {
+    const draft = state.deckDraft || (state.deckDraft = Store.deck().slice());
+    if (idx < 0 || idx >= draft.length) return;
+    draft.splice(idx, 1);
+    commitDeckDraft();
+    Audio.play('deselect');
+    renderDeck();
+  }
+
+  /** 牌库预览卡（准备页面 / 联机房间共用样式由各自实现；这里用于出击准备） */
+  function deckPreviewHtml(deck, enhanced, aiEnhanceLevel) {
+    const aiLevel = Math.max(0, Math.min(D.ENHANCE_MAX_LEVEL, aiEnhanceLevel || 0));
+    return (deck || []).map(function (id, idx) {
+      const c = D.getChar(id);
+      if (!c) return '<div class="deck-mini empty"><span>无效卡牌</span></div>';
       let st, en;
       if (enhanced) {
         st = Store.statsOf(id);
@@ -1081,21 +1291,19 @@
         st = { hp: en.hp, atk: en.atk };
       } else {
         st = { hp: c.hp, atk: c.atk };
-        en = { level: 0, maxed: false, pct: 0 };
+        en = { level: 0, pct: 0, maxed: false };
       }
-      const showLv = enhanced ? en.level > 0 : aiLevel > 0;
-      const lvTag = (showLv && en.level > 0) ? '<span class="mu-lv' + (en.maxed ? ' max' : '') + '">Lv.' + en.level + '</span>' : '';
-      const maxStar = (enhanced || aiLevel > 0) && en.maxed;
-      return '<div class="mini-unit rarity-' + c.rarity + (maxStar ? ' max-star' : '') + '" style="--rb-bg:#16132e;--c1:' + c.c1 + ';--c2:' + c.c2 + '">' +
-        '<div class="mu-art" style="background-image:url(\'' + c.img + '\')">' +
-          '<span class="mu-rar">' + c.rarity + '</span>' + lvTag + '<span class="mu-col">' + meta.colName + ' · ' + meta.rowName + '</span>' +
-        '</div>' +
-        '<div class="mu-body">' +
-          '<b>' + esc(c.name) + '</b>' +
-          '<span class="mu-title">' + esc(c.title) + '</span>' +
-          '<div class="mu-stats"><span>HP ' + st.hp + '</span><span>ATK ' + st.atk + '</span></div>' +
-          '<div class="mu-skill ' + (c.skill ? '' : 'none') + '">' + (c.skill ? esc(c.skill.name) + ' · 2 源石' : '无技能 · 普攻') + '</div>' +
-        '</div>' +
+      const sk = D.cardSkillOf(c);
+      const lv = en.level || 0;
+      const maxed = en.maxed && (enhanced || aiLevel > 0);
+      const title = c.name + ' · ' + c.title + '｜部署 ' + (c.deployCost || 1) + ' 源石｜HP ' + st.hp + ' / ATK ' + st.atk +
+        '｜' + (sk ? (sk.name + '（' + c.skillCost + ' 源石）：' + sk.desc) : '无特殊技能') + (lv > 0 ? '｜强化 Lv.' + lv : '');
+      return '<div class="deck-mini rarity-' + c.rarity + (maxed ? ' max-star' : '') + '" style="--c1:' + c.c1 + ';--c2:' + c.c2 + '" title="' + esc(title) + '">' +
+        '<span class="dm-cost">' + icon('crystal') + (c.deployCost || 1) + '</span>' +
+        '<div class="dm-art" style="background-image:url(\'' + c.img + '\')"><span class="dm-rar">' + c.rarity + '</span>' + (lv > 0 ? '<em class="dm-lv">Lv.' + lv + '</em>' : '') + '</div>' +
+        '<b>' + esc(c.name) + '</b>' +
+        '<span class="dm-stats">HP ' + st.hp + ' · ATK ' + st.atk + '</span>' +
+        '<span class="dm-skill">' + (sk ? esc(sk.name) + ' · ' + c.skillCost + '源石' : '无技能 · 普攻') + '</span>' +
       '</div>';
     }).join('');
   }
@@ -1118,39 +1326,40 @@
     }
 
     renderRankStrip();
-    renderAssistStrip($('assistStrip'));
 
     els.aiName.textContent = opp.name;
     els.aiTitle.textContent = opp.title;
     els.aiThreat.innerHTML = '<span>威胁</span><b>' + opp.threat.grade + '</b>';
     els.aiThreat.style.setProperty('--tc', opp.threat.color);
     els.aiThreat.title = opp.threat.label + '级威胁 · ' + opp.threat.grade;
-    els.aiLineup.innerHTML = lineupHtml(opp.team, false, opp.enhanceLevel || 0);
-    els.aiPower.textContent = '敌方战力 ' + opp.power + ' · ' + opp.threat.label + '级威胁';
+    els.aiLineup.innerHTML = deckPreviewHtml(opp.deck || [], false, opp.enhanceLevel || 0);
+    els.aiPower.textContent = '敌方牌库战力 ' + opp.power + ' · ' + opp.threat.label + '级威胁';
 
-    const team = Store.teamIds();
-    const n = team.filter(Boolean).length;
-    els.myLineup.innerHTML = lineupHtml(team, true);
-    const st = Store.teamStats(team.filter(Boolean));
+    const deck = Store.deck();
+    const v = D.validateDeck(deck);
+    const allOwned = deck.every(id => Store.has(id));
+    els.myLineup.innerHTML = deckPreviewHtml(deck, true, 0);
+    const counts = deckCounts(deck);
+    const sum = deckSummary(deck);
     els.myStats.innerHTML =
-      '<div class="ms-item"><span>上阵人数</span><b class="' + (n < 6 ? 'warn' : 'ok') + '">' + n + ' / 6</b></div>' +
-      '<div class="ms-item"><span>总生命</span><b>' + st.hp + '</b></div>' +
-      '<div class="ms-item"><span>总攻击</span><b>' + st.atk + '</b></div>' +
-      '<div class="ms-item"><span>综合战力</span><b>' + st.power + '</b></div>';
+      '<div class="ms-item"><span>牌库张数</span><b class="' + (deck.length === D.DECK_RULES.size ? 'ok' : 'warn') + '">' + deck.length + ' / ' + D.DECK_RULES.size + '</b></div>' +
+      '<div class="ms-item"><span>稀有度</span><b>UR ' + counts.UR + ' · SSR ' + counts.SSR + ' · SR ' + counts.SR + ' · R ' + counts.R + '</b></div>' +
+      '<div class="ms-item"><span>平均部署费用</span><b>' + sum.avgCost.toFixed(1) + '</b></div>' +
+      '<div class="ms-item"><span>10 张总攻击</span><b>' + sum.atk + '</b></div>';
 
     const warn = els.prepWarning;
-    if (n < 6) {
+    if (!v.ok || !allOwned) {
       warn.classList.remove('hidden');
-      warn.innerHTML = icon('spark') + ' 当前仅上阵 ' + n + ' / 6 名角色，还需 ' + (6 - n) + ' 名角色才能开始 6V6 对决。请先前往编队补全阵容。';
+      warn.innerHTML = icon('spark') + ' 当前牌库不符合规则：' + esc(v.errors.join('；') || '包含尚未拥有的角色') + '。请前往「牌库」补全为正好 10 张（UR≤1 / SSR≤2 / SR≤3，其余 R）。';
       els.btnBattleStart.disabled = true;
-      els.btnBattleStart.innerHTML = icon('arena') + ' 编队不足 · 无法开始';
+      els.btnBattleStart.innerHTML = icon('cards') + ' 牌库不符合规则 · 无法开始';
     } else {
       warn.classList.add('hidden');
       warn.innerHTML = '';
       els.btnBattleStart.disabled = false;
       els.btnBattleStart.innerHTML = mode === 'ranked'
         ? icon('spark') + ' 挑战「' + ri.rank.name + '」守关 AI ' + icon('arrow')
-        : icon('arena') + ' 开始 6V6 对决 ' + icon('arrow');
+        : icon('arena') + ' 开始卡牌对决 ' + icon('arrow');
     }
   }
 
@@ -1452,11 +1661,19 @@
   }
 
   function launchBattle(mode, enemy) {
-    const ok = Battle.start({
-      teamIds: Store.teamIds(),
-      enemy: enemy,
+    if (!Store.deckValid().ok) {
+      toast('当前牌库不符合规则（需要 10 张，UR≤1 / SSR≤2 / SR≤3，其余 R），请先前往「牌库」调整', 'warn');
+      go('deck');
+      return;
+    }
+    const ok = CardBattle.start({
       mode: mode,
-      assistId: Store.assistId,
+      player: { name: '我的牌库', deck: Store.deck() },
+      enemy: {
+        name: enemy && enemy.name ? enemy.name : 'AI 对手',
+        deck: enemy && Array.isArray(enemy.deck) ? enemy.deck.slice() : D.generateAIDeck(),
+        enhanceLevel: (enemy && enemy.enhanceLevel) || 0
+      },
       onFinished: function (outcome) {
         refreshHeader();
         if (outcome && outcome.mode === 'ranked') state.rankedOpp = null;
@@ -1470,7 +1687,7 @@
         launchBattle(mode, next);
       },
       onEdit: function () {
-        go('formation');
+        go('deck');
       },
       onPrep: function () {
         prepareReturn(mode);
@@ -1483,10 +1700,10 @@
       }
     });
     if (!ok) {
-      toast('无法开始对决，请检查编队是否满 6 人', 'warn');
+      toast('无法开始卡牌对决，请检查牌库是否符合规则', 'warn');
       return;
     }
-    // 与 AI 战斗音乐：Light It Up / Wake 随机播放（普通 AI 与段位 AI 通用，每场重新随机）
+    // 与 AI 战斗音乐：Light It Up / Wake 随机播放（每场重新随机）
     if (Audio.playMusic) Audio.playMusic('ai', true);
   }
 
@@ -1497,16 +1714,14 @@
   }
 
   function onStartBattle() {
-    const team = Store.teamIds();
-    if (team.filter(Boolean).length < 6) {
+    if (!Store.deckValid().ok) {
       Audio.play('error');
-      toast('需要上阵 6 名角色才能开始 6V6 对决', 'warn');
+      toast('需要先在「牌库」构筑正好 10 张且符合上限的牌库，才能开始卡牌对决', 'warn');
       renderPrep();
       return;
     }
     const mode = state.prepMode;
     const opp = ensureOpponent(mode);
-    Audio.play('start');
     launchBattle(mode, opp);
   }
 
@@ -1642,9 +1857,63 @@
     });
     els.btnPrepEdit.addEventListener('click', function () {
       Audio.play('click');
-      go('formation');
+      go('deck');
     });
     els.btnBattleStart.addEventListener('click', onStartBattle);
+
+    // 牌库构筑
+    if (els.deckPool) {
+      els.deckPool.addEventListener('click', function (e) {
+        const btn = e.target.closest ? e.target.closest('[data-deck-add]') : null;
+        if (!btn || btn.disabled) return;
+        onDeckAdd(btn.dataset.deckAdd);
+      });
+    }
+    if (els.deckSlots) {
+      els.deckSlots.addEventListener('click', function (e) {
+        const rm = e.target.closest ? e.target.closest('[data-deck-remove]') : null;
+        if (!rm) return;
+        e.preventDefault();
+        onDeckRemove(Number(rm.dataset.deckRemove));
+      });
+    }
+    if (els.btnDeckAuto) {
+      els.btnDeckAuto.addEventListener('click', function () {
+        state.deckDraft = Store.autoDeck();
+        Audio.play('select');
+        renderDeck();
+        toast('已按持有角色自动填充合法牌库（UR≤1 / SSR≤2 / SR≤3，其余 R）', 'success');
+      });
+    }
+    if (els.btnDeckClear) {
+      els.btnDeckClear.addEventListener('click', function () {
+        state.deckDraft = [];
+        Audio.play('deselect');
+        renderDeck();
+        toast('已清空当前牌库草稿；补满 10 张且符合上限后才会保存生效', 'info');
+      });
+    }
+    if (els.btnDeckRoster) {
+      els.btnDeckRoster.addEventListener('click', function () {
+        Audio.play('click');
+        go('roster');
+      });
+    }
+    if (els.btnDeckGoPrep) {
+      els.btnDeckGoPrep.addEventListener('click', function () {
+        const draft = state.deckDraft || [];
+        const v = D.validateDeck(draft);
+        if (!v.ok || draft.some(id => !Store.has(id)) || !commitDeckDraft()) {
+          Audio.play('error');
+          toast('牌库必须正好 10 张且符合上限（UR≤1 / SSR≤2 / SR≤3，其余 R）才能保存出击', 'warn');
+          renderDeck();
+          return;
+        }
+        state.deckDraft = Store.deck().slice();
+        Audio.play('click');
+        go('prep');
+      });
+    }
 
     // 巨兽讨伐战
     if (els.raidBeastTabs) {
@@ -1770,6 +2039,19 @@
     els.formationSummary = $('formationSummary');
     els.btnAutoTeam = $('btnAutoTeam');
     els.btnClearTeam = $('btnClearTeam');
+
+    els.deckCountLabel = $('deckCountLabel');
+    els.deckCaps = $('deckCaps');
+    els.deckSlots = $('deckSlots');
+    els.deckWarning = $('deckWarning');
+    els.deckStatus = $('deckStatus');
+    els.deckPool = $('deckPool');
+    els.deckPoolCount = $('deckPoolCount');
+    els.deckPoolTag = $('deckPoolTag');
+    els.btnDeckAuto = $('btnDeckAuto');
+    els.btnDeckClear = $('btnDeckClear');
+    els.btnDeckRoster = $('btnDeckRoster');
+    els.btnDeckGoPrep = $('btnDeckGoPrep');
 
     els.modeTabs = $('battleModeTabs');
     els.prepRewardBox = $('prepRewardBox');
